@@ -87,11 +87,42 @@ export class ServerRoom {
     });
   }
 
+  _avisar(texto) { (this.cb.on_info || this.cb.on_error)(texto); }
+
+  /**
+   * Llama a la puerta por HTTP antes de insistir con el socket.
+   *
+   * Los alojamientos gratuitos duermen el servicio cuando nadie lo usa y tardan
+   * cerca de medio minuto en levantarlo. Sin esto, el primero en entrar ve
+   * «no se pudo conectar» y da por roto algo que solo estaba dormido.
+   *
+   * Devuelve si contesto. Un servidor apagado o una direccion equivocada
+   * agotan la espera igual, pero entonces el aviso ya dice otra cosa.
+   */
+  async _despertar(url) {
+    const salud = url.replace(/^ws/, 'http') + '/salud';
+    const fin = Date.now() + 75000;
+    let avisado = false;
+    while (Date.now() < fin) {
+      try {
+        const r = await fetch(salud, { cache: 'no-store' });
+        if (r.ok) return true;
+      } catch (e) { /* dormido, o no hay nadie: se reintenta */ }
+      if (!avisado) {
+        avisado = true;
+        this._avisar('Despertando el servidor… en los planes gratuitos esto tarda hasta medio minuto.');
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    return false;
+  }
+
   async _open(url_text) {
     const url = server_url(url_text);
     if (!url) { this.cb.on_error('Escribe la dirección del servidor.'); return false; }
     this.url = url;
-    const ws = await this._connect(url);
+    let ws = await this._connect(url);
+    if (!ws && await this._despertar(url)) ws = await this._connect(url);
     if (!ws) {
       this.cb.on_error(`No se pudo conectar con ${url}. Comprueba que el servidor esté encendido y que la dirección sea correcta.`);
       return false;
@@ -229,6 +260,12 @@ export class ServerRoom {
     this.code = String(p.code || this.code);
     this.me_seat = p.seat | 0;
     this.token = String(p.token || '');
+    // Hay que repintar aqui. El servidor manda la lista de la sala antes que
+    // este aviso, asi que cuando llego la lista todavia no habia codigo y el
+    // vestibulo se quedo en el formulario de entrada. Con mas gente dentro
+    // llegan mas listas y se arregla solo, pero quien abre la sala y espera
+    // no veria nunca su propio codigo, que es justo lo que tiene que copiar.
+    this.cb.on_lobby(this.lobby_info());
   }
 
   _lobby(p) {

@@ -346,3 +346,28 @@ Comprobado sirviendo `dist/` como archivos estaticos, que es lo que hara Vercel:
 el modo sale en «mi servidor» con la casilla vacia, «aqui mismo» explica que esa
 pagina no es el artefacto, la partida contra bots reparte 7/7/7 con las 108
 cartas en su sitio y el service worker se registra. Cero errores de consola.
+
+### Anadido: alojar la sala, y el servidor que duerme
+
+El juego y la sala van a sitios distintos porque necesitan cosas distintas: el
+juego, un alojamiento de archivos; la sala, un proceso que siga en pie. Vercel
+para lo primero, Render para lo segundo, con `render.yaml` para no rellenar
+formularios.
+
+Lo interesante fue el plan gratuito de Render: duerme el servicio a los 15
+minutos y tarda cerca de medio minuto en levantarlo. Tal como estaba, el primero
+en entrar a jugar habria visto «no se pudo conectar» y habria dado por roto algo
+que solo estaba dormido. Ahora, si el socket no entra a la primera, se llama a
+la puerta por HTTP (`/salud`) durante hasta 75 segundos y se avisa de que se
+esta despertando — en gris, no en rojo, porque no es un fallo. Comprobado
+apuntando a un puerto apagado y encendiendo el servidor a mitad de espera: entro
+solo, tres segundos despues.
+
+Ese mismo ensayo destapo un fallo que no tenia nada que ver y que era peor.
+Quien abria una sala y esperaba no veia nunca su propio codigo: el servidor
+manda la lista de la sala antes que el aviso con el asiento, asi que cuando
+llegaba la lista todavia no habia codigo y el vestibulo se quedaba en el
+formulario de entrada. Con mas gente dentro llegan mas listas y se arreglaba
+solo, por eso no salio antes: las pruebas de dos navegadores lo tapaban. Pero
+el caso normal — abro sala, copio el enlace, lo mando — estaba roto. Se repinta
+tambien al recibir el asiento.

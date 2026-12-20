@@ -95,9 +95,29 @@ Ahi se juega contra bots, con el juego instalable y sin conexion. Para la sala
 hace falta ademas un servidor, porque un alojamiento de archivos no mantiene
 conexiones: en el vestibulo se escribe su direccion una vez y queda guardada.
 
-**GitHub Pages no vale para alojar el servidor**: solo entrega archivos, no
-mantiene conexiones. El juego si se puede servir desde ahi; el servidor va
-aparte.
+**GitHub Pages y Vercel no valen para alojar el servidor**: entregan archivos,
+no mantienen conexiones. (Vercel admite WebSockets desde octubre de 2026, pero
+corta cada conexion al agotarse la duracion de la funcion —300 s en el plan
+gratuito— y no garantiza volver a la misma instancia, que es justo lo que un
+servidor con autoridad necesita.)
+
+#### Alojar la sala en Render
+
+`render.yaml` deja el repositorio listo: en Render, **New > Blueprint**, se elige
+este repositorio y se despliega. Queda en
+`https://<nombre>.onrender.com`, y esa es la direccion que se escribe en el
+vestibulo, una sola vez.
+
+El plan gratuito duerme el servicio a los 15 minutos sin visitas. El juego lo
+tiene en cuenta: antes de rendirse llama a `/salud` y espera hasta 75 segundos,
+avisando de que esta despertando. El primero en entrar espera medio minuto; los
+demas no notan nada.
+
+Si jugais desde Europa, conviene descomentar `region: frankfurt` en
+`render.yaml`: en un juego en tiempo real la distancia se nota.
+
+`/salud` devuelve `{estado, salas, en_pie_desde_hace_s}`. No dice quien juega ni
+a que, solo cuantas salas hay abiertas.
 
 ## Instalar
 

@@ -18,7 +18,10 @@ import { Phase } from '../src/game_state.js';
 import { public_state, redact, restore } from '../src/public_view.js';
 import { shipped_files } from '../tools/files.mjs';
 
-const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '--port=9080').split('=')[1]);
+// El puerto lo manda el alojamiento (Render, Fly, Railway…) por PORT; el
+// argumento manda sobre el, para poder fijarlo a mano en local.
+const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '').split('=')[1])
+  || Number(process.env.PORT) || 9080;
 const SIN_WEB = process.argv.includes('--sin-web');
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -152,6 +155,29 @@ const TIPOS = {
  */
 const PERMITIDOS = new Set([...shipped_files(RAIZ).map((f) => f.split(path.sep).join('/')), 'sw.js']);
 
+/**
+ * Senal de vida para el alojamiento. Render y compania piden una direccion que
+ * conteste 200 para dar el servicio por sano; de paso sirve para ver de un
+ * vistazo cuantas salas hay abiertas sin entrar en ninguna. No dice quien juega
+ * ni a que: solo cuantas y desde cuando esta en pie.
+ */
+function salud(res) {
+  const cuerpo = JSON.stringify({
+    estado: 'en pie',
+    salas: rooms.size,
+    en_pie_desde_hace_s: Math.round(process.uptime()),
+  });
+  res.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    // Abierta a cualquier origen: la pagina puede estar publicada en otro
+    // dominio (Vercel) y necesita poder llamar aqui para despertar el servicio.
+    // No hay nada que proteger: dice cuantas salas hay, no quien juega.
+    'access-control-allow-origin': '*',
+  });
+  res.end(cuerpo);
+}
+
 function servir_web(req, res) {
   let rel = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]);
   if (rel.endsWith('/')) rel += 'index.html';
@@ -180,9 +206,12 @@ function servir_web(req, res) {
   });
 }
 
-const http_srv = http.createServer(SIN_WEB
-  ? (req, res) => res.writeHead(404).end('Aquí solo hay sala; la web se sirve aparte.')
-  : servir_web);
+const http_srv = http.createServer((req, res) => {
+  const ruta = (req.url || '/').split('?')[0];
+  if (ruta === '/salud') return salud(res);
+  if (SIN_WEB) { res.writeHead(404).end('Aquí solo hay sala; la web se sirve aparte.'); return; }
+  return servir_web(req, res);
+});
 const wss = new WebSocketServer({ server: http_srv });
 http_srv.listen(PORT, () => {
   console.log(`[servidor] escuchando en ws://0.0.0.0:${PORT}`);

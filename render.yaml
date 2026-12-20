@@ -1,0 +1,22 @@
+# Plano para Render: con esto, «New > Blueprint» sobre este repositorio deja la
+# sala montada sin rellenar formularios.
+#
+# El plan gratuito duerme el servicio a los 15 minutos sin visitas y tarda cerca
+# de medio minuto en despertar: el primero que entre a jugar espera un poco, los
+# demas no notan nada. Para que este siempre despierto hay que subir de plan.
+#
+# region: por defecto Render usa Oregon. Si jugais desde Europa, descomenta
+# frankfurt: en un juego en tiempo real la distancia se nota.
+services:
+  - type: web
+    name: cartas-locas-sala
+    runtime: node
+    plan: free
+    # region: frankfurt
+    buildCommand: npm install
+    startCommand: node server/server.mjs
+    healthCheckPath: /salud
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

@@ -274,6 +274,8 @@ class Game {
       on_state: () => { if (this.session) this.sync_all(); },
       // Durante la partida el vestibulo no se ve: el aviso va al HUD.
       on_error: (t) => { this.lobby_say(t, 'bad'); if (this.session) this.hud.toast(t, 4200); },
+      // Un aviso que no es un fallo: «espera, que esto va». En gris, no en rojo.
+      on_info: (t) => { this.lobby_say(t); if (this.session) this.hud.toast(t, 3000); },
     };
   }
 
