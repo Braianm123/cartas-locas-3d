@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 440" width="300" height="440">
+  <defs>
+    <linearGradient id="bg_red_9" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF595B"/><stop offset="45%" stop-color="#E62325"/><stop offset="100%" stop-color="#B81416"/>
+    </linearGradient>
+    <linearGradient id="glossSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.14"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="296" height="436" rx="28" ry="28" fill="#FFFFFF" stroke="#CFD6E0" stroke-width="3"/>
+  <rect x="16" y="16" width="268" height="408" rx="18" ry="18" fill="url(#bg_red_9)"/>
+  <circle cx="150" cy="220" r="125" fill="#FFFFFF" opacity="0.10"/>
+  
+
+  <g transform="rotate(-26 150 220)">
+    <ellipse cx="154" cy="226" rx="86" ry="138" fill="#000000" opacity="0.32"/>
+    <ellipse cx="150" cy="220" rx="86" ry="138" fill="#FFFFFF" stroke="#111111" stroke-width="4"/>
+  </g>
+
+  <g transform="translate(5,7)" opacity="0.45">
+    <g transform="translate(150,220) scale(1.15)"><g transform="translate(-50.0,-70)" fill="#E62325" stroke="#111111" stroke-width="9" stroke-linejoin="round"><path d="M 16,108 L 40,102 C 42,108 46,111 51,111 C 62,111 67,100 68,82 C 62,88 54,91 44,91 C 23,91 8,75 8,51 C 8,25 25,8 50,8 C 79,8 92,30 92,67 C 92,109 76,132 49,132 C 31,132 20,123 16,108 Z M 50,68 C 59,68 66,61 66,51 C 66,40 59,32 50,32 C 40,32 34,40 34,51 C 34,61 40,68 50,68 Z" fill-rule="evenodd"/></g></g><rect x="114" y="302" width="72" height="12" rx="4" fill="#E62325" stroke="#111111" stroke-width="5"/>
+  </g>
+  <g>
+    <g transform="translate(150,220) scale(1.15)"><g transform="translate(-50.0,-70)" fill="#E62325" stroke="#111111" stroke-width="9" stroke-linejoin="round"><path d="M 16,108 L 40,102 C 42,108 46,111 51,111 C 62,111 67,100 68,82 C 62,88 54,91 44,91 C 23,91 8,75 8,51 C 8,25 25,8 50,8 C 79,8 92,30 92,67 C 92,109 76,132 49,132 C 31,132 20,123 16,108 Z M 50,68 C 59,68 66,61 66,51 C 66,40 59,32 50,32 C 40,32 34,40 34,51 C 34,61 40,68 50,68 Z" fill-rule="evenodd"/></g></g><rect x="114" y="302" width="72" height="12" rx="4" fill="#E62325" stroke="#111111" stroke-width="5"/>
+  </g>
+
+  <g><g transform="translate(46,56) scale(0.36)"><g transform="translate(-50.0,-70)" fill="#FFFFFF" stroke="#111111" stroke-width="12" stroke-linejoin="round"><path d="M 16,108 L 40,102 C 42,108 46,111 51,111 C 62,111 67,100 68,82 C 62,88 54,91 44,91 C 23,91 8,75 8,51 C 8,25 25,8 50,8 C 79,8 92,30 92,67 C 92,109 76,132 49,132 C 31,132 20,123 16,108 Z M 50,68 C 59,68 66,61 66,51 C 66,40 59,32 50,32 C 40,32 34,40 34,51 C 34,61 40,68 50,68 Z" fill-rule="evenodd"/></g></g><rect x="33" y="84" width="26" height="5" rx="2" fill="#FFFFFF" stroke="#111111" stroke-width="2.5"/></g>
+  <g transform="rotate(180 150 220)"><g transform="translate(46,56) scale(0.36)"><g transform="translate(-50.0,-70)" fill="#FFFFFF" stroke="#111111" stroke-width="12" stroke-linejoin="round"><path d="M 16,108 L 40,102 C 42,108 46,111 51,111 C 62,111 67,100 68,82 C 62,88 54,91 44,91 C 23,91 8,75 8,51 C 8,25 25,8 50,8 C 79,8 92,30 92,67 C 92,109 76,132 49,132 C 31,132 20,123 16,108 Z M 50,68 C 59,68 66,61 66,51 C 66,40 59,32 50,32 C 40,32 34,40 34,51 C 34,61 40,68 50,68 Z" fill-rule="evenodd"/></g></g><rect x="33" y="84" width="26" height="5" rx="2" fill="#FFFFFF" stroke="#111111" stroke-width="2.5"/></g>
+
+  <rect x="16" y="16" width="268" height="408" rx="18" ry="18" fill="url(#glossSheen)" pointer-events="none"/>
+</svg>

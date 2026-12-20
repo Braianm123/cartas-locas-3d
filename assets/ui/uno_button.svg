@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="amberSphere" cx="45%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#FFE875"/>
+      <stop offset="50%" stop-color="#FFAA00"/>
+      <stop offset="100%" stop-color="#D96B00"/>
+    </radialGradient>
+    <linearGradient id="goldRingBtn" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5B8"/>
+      <stop offset="50%" stop-color="#F5B027"/>
+      <stop offset="100%" stop-color="#A86408"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="264" r="224" fill="#000000" opacity="0.35"/>
+  <circle cx="256" cy="256" r="224" fill="url(#goldRingBtn)" stroke="#754104" stroke-width="6"/>
+  <circle cx="256" cy="256" r="196" fill="url(#amberSphere)" stroke="#FFF099" stroke-width="4"/>
+  <ellipse cx="256" cy="145" rx="135" ry="62" fill="#FFFFFF" opacity="0.35"/>
+  <g transform="rotate(-14 256 256) translate(5,7)" opacity="0.45">
+    <g transform="translate(256,256) scale(0.88)"><g transform="translate(-176.0,-70)" fill="#3B1E00" stroke="#3B1E00" stroke-width="14" stroke-linejoin="round"><path d="M 12,12 L 40,12 L 40,82 C 40,96 44,104 52,104 C 60,104 64,96 64,82 L 64,12 L 92,12 L 92,82 C 92,114 76,132 52,132 C 28,132 12,114 12,82 Z"/></g><g transform="translate(-92.0,-70)" fill="#3B1E00" stroke="#3B1E00" stroke-width="14" stroke-linejoin="round"><path d="M 10,12 L 36,12 L 66,76 L 66,12 L 92,12 L 92,128 L 68,128 L 36,62 L 36,128 L 10,128 Z"/></g><g transform="translate(-8.0,-70)" fill="#3B1E00" stroke="#3B1E00" stroke-width="14" stroke-linejoin="round"><path d="M 50,10 C 78,10 94,32 94,70 C 94,108 78,130 50,130 C 22,130 6,108 6,70 C 6,32 22,10 50,10 Z M 50,36 C 38,36 33,48 33,70 C 33,92 38,104 50,104 C 62,104 67,92 67,70 C 67,48 62,36 50,36 Z" fill-rule="evenodd"/></g><g transform="translate(76.0,-70)" fill="#3B1E00" stroke="#3B1E00" stroke-width="14" stroke-linejoin="round"><path d="M 36,10 L 64,10 L 60,86 L 40,86 Z M 36,100 L 64,100 L 64,128 L 36,128 Z"/></g></g>
+  </g>
+  <g transform="rotate(-14 256 256)">
+    <g transform="translate(256,256) scale(0.88)"><g transform="translate(-176.0,-70)" fill="#FFFDF0" stroke="#7A3E00" stroke-width="14" stroke-linejoin="round"><path d="M 12,12 L 40,12 L 40,82 C 40,96 44,104 52,104 C 60,104 64,96 64,82 L 64,12 L 92,12 L 92,82 C 92,114 76,132 52,132 C 28,132 12,114 12,82 Z"/></g><g transform="translate(-92.0,-70)" fill="#FFFDF0" stroke="#7A3E00" stroke-width="14" stroke-linejoin="round"><path d="M 10,12 L 36,12 L 66,76 L 66,12 L 92,12 L 92,128 L 68,128 L 36,62 L 36,128 L 10,128 Z"/></g><g transform="translate(-8.0,-70)" fill="#FFFDF0" stroke="#7A3E00" stroke-width="14" stroke-linejoin="round"><path d="M 50,10 C 78,10 94,32 94,70 C 94,108 78,130 50,130 C 22,130 6,108 6,70 C 6,32 22,10 50,10 Z M 50,36 C 38,36 33,48 33,70 C 33,92 38,104 50,104 C 62,104 67,92 67,70 C 67,48 62,36 50,36 Z" fill-rule="evenodd"/></g><g transform="translate(76.0,-70)" fill="#FFFDF0" stroke="#7A3E00" stroke-width="14" stroke-linejoin="round"><path d="M 36,10 L 64,10 L 60,86 L 40,86 Z M 36,100 L 64,100 L 64,128 L 36,128 Z"/></g></g>
+  </g>
+  <path d="M 432,96 Q 436,118 458,122 Q 436,126 432,148 Q 428,126 406,122 Q 428,118 432,96 Z" fill="#FFF7B2"/>
+  <path d="M 88,378 Q 91,394 107,397 Q 91,400 88,416 Q 85,400 69,397 Q 85,394 88,378 Z" fill="#FFF7B2"/>
+</svg>

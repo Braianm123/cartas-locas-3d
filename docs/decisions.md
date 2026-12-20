@@ -1,0 +1,220 @@
+# Decisiones
+
+Registro de decisiones tomadas donde el documento maestro dejaba margen, o donde
+la plataforma elegida obligaba a traducir un concepto de Godot.
+
+## D-01 · Motor: Three.js en navegador en lugar de Godot 4.3
+El documento describe Godot + `godot-mcp`. Se cambia a **Three.js (WebGL 2, r171)
+sobre un servidor estatico**, por peticion explicita del usuario: el flujo con
+`godot-mcp` consumia demasiados tokens y acumulaba errores del binario C++.
+Todo lo demas del documento se respeta. Equivalencias aplicadas:
+
+| Documento (Godot) | Implementacion (web) |
+|---|---|
+| `gl_compatibility` | WebGL 2 (`WebGLRenderer`, sin sombras) |
+| Viewport 1280x720, `canvas_items`, `expand` | Canvas a pantalla completa + HUD DOM que escala con `clamp()` |
+| `emulate_mouse_from_touch` | Pointer Events unificados (raton y tactil en el mismo camino) |
+| Autoloads (`GameManager`, `AudioManager`) | Modulos ES singleton (`main.js`, `audio_manager.js`) |
+| `RefCounted` para logica pura | Clases JS sin dependencias de DOM ni de three.js |
+| `CylinderMesh`, `PlaneMesh`, `QuadMesh` | `CylinderGeometry`, `PlaneGeometry` |
+| `ALPHA_SCISSOR = 0.5` | `alphaTest: 0.5` |
+| `CPUParticles3D` | `THREE.Points` con velocidades por particula |
+| `AudioStreamWAV` generado por script | WebAudio: osciladores y buffers de ruido generados por script |
+| `--headless -s res://tests/run_tests.gd` | `node tests/run_tests.mjs` (sin DOM, sin three.js, salida 0/1) |
+| `WebSocketMultiplayerPeer` + servidor Godot headless | `ws` + servidor Node headless, misma arquitectura autoritativa y mismos nombres de RPC |
+
+## D-02 · Importacion de SVG
+Godot necesita `svg/scale = 2.5`. En navegador el SVG se usa como textura
+vectorial directa, asi que no hay escala de importacion: la carta se rasteriza
+al tamano que pida la GPU. Se verifico que ninguno de los 75 SVG usa `<text>`.
+
+## D-03 · Toque en el mazo
+Se implementa tal como pide la seccion 8.2: rayo de la camara cortado contra el
+plano de la cara superior del mazo y comprobacion de rectangulo. Sin colisionadores.
+
+## D-04 · Banner de turno ajeno
+La seccion 9.2 lista tres textos de banner. Se anade un cuarto, `TURNO DE <NOMBRE>`,
+porque sin el la pantalla queda sin indicacion de a quien le toca cuando no es
+el turno local. Es puramente informativo.
+
+## D-05 · Respuesta automatica a la acumulacion
+La seccion 6.6 dice que quien no tiene respuesta roba el total. Se resuelve en el
+motor: si al llegarle la acumulacion el jugador no tiene ninguna carta de robo
+valida, roba automaticamente y pierde el turno, sin esperar a que toque el mazo.
+
+## D-06 · Reversa +4 con dos jugadores
+La seccion 6.4 dice que REVERSE con 2 jugadores activos equivale a SKIP, y el
+ejemplo de la 6.4 exige que con reversa +4 el turno vuelva al lanzador. Se aplica
+por tanto la misma equivalencia a `WILD_REVERSE_DRAW_FOUR`. Cubierto por prueba.
+
+## D-07 · Titulo del juego
+`GAME_TITLE` vive en `src/config.js`. Valor actual: `CARTAS LOCAS 3D`. El nombre
+"UNO" es marca registrada de Mattel, asi que no se usa como titulo del producto.
+
+## D-08 · Camara
+La camara es fija en `(0, 8.0, 6.5)` con FOV 42, como pide la seccion 8.1. Solo
+se aleja (y se desplaza con `setViewOffset`) cuando la mesa no cabria: encaje
+horizontal (en vertical el FOV horizontal es estrecho), aspecto menor que 1.5, o
+banda libre entre el banner y la mano demasiado baja (moviles 20:9 en
+horizontal). Es el ajuste que la propia seccion 8.1 autoriza. La niebla de la
+escena se calcula desde la distancia real de la camara, no con valores fijos: con
+valores fijos, al alejarse en vertical la mesa entera quedaba dentro de la
+niebla y la pantalla salia practicamente negra.
+
+## D-09 · Online
+El servidor dedicado existe y es autoritativo (`server/server.mjs`), con los
+mismos nombres de RPC de la seccion 10.2, codigos de sala de 6 caracteres del
+alfabeto indicado, `seq_id` por sala, manos privadas y reconexion de 60 s. El
+**cliente** online todavia no esta conectado a esa capa: es el Hito 5.
+
+## D-10 · Pulido 3D y animaciones
+- Reparto animado al empezar la ronda: las 7 cartas de cada jugador salen del
+  mazo, asiento por asiento, y el mazo adelgaza carta a carta. Una espera por
+  vuelta (no por carta) para que con 4 jugadores dure lo mismo que con 2.
+- Las cartas en vuelo hacia la mano local eligen su distancia a la camara para
+  verse del mismo tamano que la carta 2D de la mano (`screen_to_world_sized`):
+  antes se fijaba a 3,4 unidades y salian enormes.
+- Las cartas de los rivales se dibujan al 62 % y casi planas: de frente competian
+  con el descarte.
+- El aro de sentido se abrio a 6,0 unidades para rodear mazo y descarte en vez
+  de cruzarlos, y bajo opacidad.
+- Geometrias y materiales de carta se comparten en cache por ruta de textura.
+- Sombras falsas (quad con degradado radial) bajo mazo, descarte, abanicos y
+  cada carta en vuelo; sin shadow maps, como pide la seccion 8.
+
+## D-11 · Mano: estado visual en CSS, no en linea
+`--lift`, `--sc` y el `z-index` de cada carta viven ahora en la hoja de estilos
+(`.pcard`, `.pcard:hover` dentro de `@media (hover:hover)`, `.pcard.sel`). Antes
+se escribian como estilo en linea desde `render_hand`, y el estilo en linea gana
+a las reglas de la hoja: la carta levantada por el raton volvia a bajar en cada
+sincronizacion, y ni el hover ni la seleccion conseguian ponerla por delante de
+sus vecinas. El orden base del abanico viaja en `--z`.
+
+Ademas, la banda de la mano usa `overflow:visible`. Tenia `overflow-x:auto` con
+`overflow-y:visible`, pero en CSS basta que un eje no sea `visible` para que el
+otro deje de serlo: la carta elegida, que sube 30 px y crece un 15 %, se cortaba
+por arriba. El desplazamiento horizontal no hacia falta, porque `render_hand` ya
+ajusta el solape para que el abanico entre siempre en el ancho disponible.
+
+Una jugada invalida ya no solo suena: la carta se sacude (`.pcard.nope`).
+
+## D-12 · Sala online: el anfitrion es la autoridad, no un servidor
+La seccion 10.1 pide un servidor dedicado y autoritativo. Dentro de un artefacto
+de Claude no hay donde alojarlo: la unica via de comunicacion entre quienes
+tienen la pagina abierta es la capacidad `room`, una emision a todos los
+presentes, sin servidor ni persistencia. Decision: **el anfitrion es un
+navegador autoritativo**. Quien crea la sala ejecuta el `GameSession` real y
+aplica las reglas; los demas solo mandan intenciones y pintan lo que reciben.
+
+Lo demas de la seccion 10 se mantiene tal cual: nombres de RPC como temas del
+canal (`hello`, `lobby`, `intent`, `events`, `full`), `seq_id` por sala, codigos
+de 6 caracteres del alfabeto sin ambiguedades, manos privadas, bots que cubren
+la silla de quien se va, herencia de anfitrion y plazo de vuelta de 60 s.
+
+El servidor dedicado sigue en `server/server.mjs` y no se ha tocado: quien
+prefiera la arquitectura original lo arranca y juega contra el. Son dos
+transportes del mismo protocolo, no dos juegos.
+
+Consecuencias que el jugador nota, y que el vestibulo dice:
+- Quien crea la sala no puede cerrar la pestana: si se va con la partida
+  empezada, nadie puede continuarla (el estado privado se va con el). En el
+  vestibulo, en cambio, la sala la hereda el humano conectado mas antiguo.
+- Los temas de evento de `room` son solo para administradores salvo que se
+  declaren como `"interact"`, y aun asi **un lector no puede emitir**: todos los
+  participantes necesitan permiso de edicion sobre la pagina.
+
+## D-13 · Manos privadas sobre un canal de emision
+El canal llega a todos, asi que mandar la mano de cada uno en claro seria
+ensenarsela a la mesa entera. `src/secret_hand.js` acuerda una clave por pareja
+con ECDH P-256 y cierra cada mano con AES-GCM: los demas ven el sobre, no el
+contenido. Ademas, antes de emitir, `redact()` saca de los eventos la semilla
+del mazo (`round_started.seed`, que permitiria reconstruir el orden entero de la
+baraja) y la carta robada (`card_drawn`, `drawn_playable`), que viaja solo
+dentro del sobre de quien la roba. El estado publico lleva numeros de cartas, no
+identidades: en el espejo del cliente las manos ajenas y el mazo son cartas
+anonimas.
+
+El anfitrion conoce todas las manos por fuerza: es quien aplica las reglas. Eso
+no se puede evitar sin servidor dedicado.
+
+Dos cosas que las pruebas encontraron y conviene no repetir:
+- La cache de claves compartidas estaba indexada solo por la clave publica del
+  otro, asi que un tercero que derivase contra la misma clave del anfitrion
+  reutilizaba la clave AES y abria el sobre ajeno. Ahora la cache cuelga de un
+  `WeakMap` con mi propia clave.
+- El anfitrion se fiaba del remitente escrito dentro del mensaje (`d.from`) en
+  vez del que informa el transporte. Con eso, cualquiera podia mandar una
+  intencion en nombre de otro, y peor: declarar en `hello` el id de otro jugador
+  junto a su propia clave publica, y conseguir que el anfitrion le cifrase a el
+  la mano de esa persona. Ahora manda siempre el remitente del transporte.
+
+## D-14 · Empaquetado: una web, tres instalaciones
+La seccion 12 pide Web, Android y escritorio. El juego es una pagina, asi que
+las tres salen de los mismos archivos en vez de mantener tres proyectos:
+`tools/build_dist.mjs` copia a una carpeta exactamente lo que se publica y de
+ahi comen Capacitor y Electron. No hay ninguna lista de archivos escrita a mano:
+`tools/files.mjs` recorre el proyecto y de ahi salen tanto el `dist` como la
+cache del service worker, para que no puedan separarse.
+
+**Web.** Manifiesto + service worker: el navegador instala el juego sin tienda,
+con su icono, a pantalla completa y jugable sin conexion. La seccion 12 pedia la
+exportacion web "sin hilos" para no depender de las cabeceras COOP/COEP; aqui no
+aplica, porque no se usa ni `SharedArrayBuffer` ni ningun worker: la pagina se
+sirve con cabeceras normales desde cualquier sitio.
+
+**Android.** Capacitor (WebView de Chrome). Se eligio frente a una aplicacion
+nativa porque el juego ya es WebGL: el WebView es el mismo motor que el
+navegador, asi que lo que se prueba en el escritorio es lo que corre en el
+movil. Horizontal, pantalla completa inmersiva, pantalla que no se apaga y solo
+el permiso `INTERNET`.
+
+**Escritorio.** Electron, por lo mismo. La ventana carga la pagina sin Node,
+aislada y en sandbox, y cualquier enlace sale al navegador del sistema.
+
+El service worker **no** viaja dentro del APK ni de Electron (`SIN_SW=1`): ahi
+los archivos ya son locales y una cache a medias solo estorba. Registrarlo
+ademas imprimia un error en Electron, donde la pagina se abre con `file://` y
+los service workers no existen.
+
+## D-15 · Lo que no se pudo comprobar aqui, y por que
+El encargo dice que si faltan SDK o firma hay que decirlo, no simularlo.
+
+- **El APK se compila** (16 MB, `minSdk 23`, `targetSdk 35`, solo `INTERNET`,
+  `screenOrientation=sensorLandscape`), pero **no se ha ejecutado en un movil**:
+  este contenedor no tiene KVM, asi que no hay emulador. Lo que si se hizo:
+  descomprimir el APK y jugar una partida con toques reales sobre los bytes de
+  `assets/public/` que lleva dentro, en Chromium con pantalla y agente de un
+  Android. Es el mismo motor que el WebView, pero no es un movil: eso queda por
+  probar en uno de verdad.
+- **El APK de publicacion sale sin firmar** a proposito. Firmar con una clave de
+  mentira impide actualizar despues la aplicacion, asi que la clave la crea
+  quien publique (`packaging/README.md`), y `keystore.properties` esta en
+  `.gitignore`.
+- **Windows y macOS no se compilaron**: cada sistema se empaqueta en el suyo.
+  Aqui se compilo y se ejecuto el AppImage de Linux.
+- Para bajar el SDK de Android hubo que permitir `dl.google.com` en la red de
+  esta sesion; es de donde Google sirve el SDK y el plugin de Gradle.
+
+## D-16 · Un aviso que se pueda leer y copiar
+En el movil no hay consola. Si algo falla dentro del APK, lo unico que se ve es
+una pantalla negra, y "no funciona" no es un informe de fallo. `index.html`
+instala, **en linea y antes del modulo**, un guardian que escucha `error` y
+`unhandledrejection` y pinta un panel con el mensaje, la pila, el navegador y la
+resolucion, con un boton para copiarlo (y, si no hay portapapeles, lo deja
+seleccionado). Va en linea a proposito: si `src/main.js` no llega a cargarse,
+cualquier aviso que viviera dentro de el tampoco se cargaria.
+
+Lo que no tapa la pantalla: un recurso que no carga. Esos eventos llegan sin
+mensaje, no tumban la partida, y esconder la mesa por una carta que falta seria
+peor que la falta. Solo se muestra el primer fallo; a partir de ahi, los errores
+suelen ser consecuencia del primero.
+
+Comprobado con cinco casos: partida normal (no aparece), excepcion lanzada
+(aparece con pila), promesa rechazada (aparece), imagen que falta (no aparece) y
+`getContext('webgl2')` devolviendo `null`, que da el mensaje concreto de WebGL
+en vez de uno generico.
+
+Ademas, `webContentsDebuggingEnabled` se quito de `capacitor.config.json`: estaba
+fijado a `false` y eso apagaba la inspeccion tambien en las compilaciones de
+depuracion. Sin esa linea, Capacitor hace lo correcto solo — el APK de
+depuracion se puede abrir desde `chrome://inspect` y el de publicacion no.

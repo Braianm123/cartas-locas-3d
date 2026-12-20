@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#121A2E">
+<title>Cartas Locas 3D</title>
+<meta name="claude:search" content="Juego de cartas 3D en el navegador, en español, inspirado en UNO clásico y UNO Show 'Em No Mercy. Se juega contra 1, 2 o 3 bots sobre una mesa redonda renderizada con Three.js, con selector de reglas previo (acumulación +2/+4/+6/+10, regla del 7 y del 0, Piedad, ruleta de color, desafío +4, Jump-In). La mano se muestra como un abanico de cartas 2D abajo y las cartas vuelan en arco hasta el descarte. También llamado juego de UNO 3D o Cartas Locas.">
+<link rel="icon" href="assets/cards/classic/card_back.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/icons/favicon-64.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartas Locas">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<!-- ======================= HUD de partida ======================= -->
+<div id="hud" class="layer hidden">
+  <div class="banner hidden" id="banner"></div>
+  <div class="timer-chip hidden" id="timer-chip"></div>
+  <div id="avatars"></div>
+  <div id="floats"></div>
+  <div id="hand-wrap"><div id="hand"></div></div>
+  <div class="actions">
+    <button class="btn small hidden" id="btn-pass">Pasar</button>
+    <button id="btn-uno" title="Anunciar UNO"><span></span></button>
+  </div>
+  <button class="btn small" id="btn-menu" style="position:absolute;left:12px;top:12px">Menú</button>
+  <div id="deck-hint" class="deck-hint hidden">Toca el mazo</div>
+</div>
+
+<!-- ======================= rueda de color ======================= -->
+<div id="color-pick" class="hidden">
+  <div class="pick-title" id="pick-title">ELIGE UN COLOR</div>
+  <div id="wheel">
+    <img src="assets/ui/color_wheel_selector.svg" alt="">
+    <button class="w-red"    data-color="0" title="Rojo"></button>
+    <button class="w-blue"   data-color="1" title="Azul"></button>
+    <button class="w-green"  data-color="2" title="Verde"></button>
+    <button class="w-yellow" data-color="3" title="Amarillo"></button>
+  </div>
+</div>
+
+<!-- ======================= dialogo de desafio ======================= -->
+<div id="dialog" class="hidden">
+  <div class="panel">
+    <h2>Comodín +4</h2>
+    <p class="hint" id="dialog-text">Puedes desafiar: si el lanzador tenía una carta del color anterior, él roba 4. Si te equivocas, robas 6.</p>
+    <div class="row-actions" style="justify-content:center">
+      <button class="btn danger" id="btn-challenge">Desafiar</button>
+      <button class="btn" id="btn-accept">Aceptar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= menu principal ======================= -->
+<div id="menu" class="screen">
+  <div class="card-row">
+    <img src="assets/cards/classic/red_7.svg" alt="">
+    <img src="assets/cards/classic/blue_skip.svg" alt="">
+    <img src="assets/cards/no_mercy/wild_draw_10.svg" alt="">
+    <img src="assets/cards/classic/green_draw_2.svg" alt="">
+  </div>
+  <div class="title" id="title-main"></div>
+  <div class="subtitle" id="subtitle-main"></div>
+  <div class="menu-col">
+    <button class="btn primary" id="btn-single">Un jugador</button>
+    <button class="btn" id="btn-online">Sala online</button>
+    <button class="btn small" id="btn-sound">Sonido: activado</button>
+    <button class="btn small hidden" id="btn-install">Instalar en este dispositivo</button>
+  </div>
+  <div class="foot">Renderizado 3D en navegador &middot; 1280×720 adaptable &middot; Interfaz en español</div>
+</div>
+
+<!-- ======================= numero de bots ======================= -->
+<div id="bots" class="screen hidden">
+  <div class="panel">
+    <h2>Número de bots</h2>
+    <p class="hint">Mínimo 2 participantes contándote a ti.</p>
+    <div class="menu-col" style="width:100%">
+      <button class="btn" data-bots="1">1 bot &middot; 2 jugadores</button>
+      <button class="btn" data-bots="2">2 bots &middot; 3 jugadores</button>
+      <button class="btn" data-bots="3">3 bots &middot; 4 jugadores</button>
+    </div>
+    <div class="row-actions"><button class="btn small" id="bots-back">Volver</button></div>
+  </div>
+</div>
+
+<!-- ======================= selector de reglas ======================= -->
+<div id="rules" class="screen hidden">
+  <div class="panel">
+    <h2>Reglas de la partida</h2>
+    <p class="hint">Se muestra antes de cualquier partida. No se pueden cambiar durante el juego.</p>
+    <div class="preset-row">
+      <div>
+        <div style="font-weight:800;font-size:16px">Modo No Mercy</div>
+        <div style="font-size:12px;color:#93A6CE">Carga el preset Sin Piedad completo</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="preset-tag" id="preset-tag">Clásico</span>
+        <div class="switch" id="sw-nomercy"><i></i></div>
+      </div>
+    </div>
+    <div class="rules-list" id="rules-list"></div>
+    <div class="row-actions">
+      <button class="btn small" id="rules-back">Volver</button>
+      <button class="btn primary" id="rules-start">Empezar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= lobby online ======================= -->
+<div id="lobby" class="screen hidden">
+  <div class="panel">
+    <h2>Sala online</h2>
+    <p class="hint" id="lobby-hint">Quien crea la sala lleva la partida y no puede cerrar la pestaña. Hace falta que todos tengan permiso de edición sobre esta página: con acceso de solo lectura el canal no deja enviar nada.</p>
+
+    <div class="menu-col" id="lobby-entry" style="width:100%">
+      <input class="btn lobby-input" id="lobby-name" placeholder="Tu nombre" maxlength="14" autocomplete="off">
+      <button class="btn primary" id="lobby-create">Crear sala</button>
+      <div class="lobby-sep"><span>o únete a una</span></div>
+      <input class="btn lobby-input mono" id="lobby-code" placeholder="Código o enlace" autocomplete="off">
+      <button class="btn" id="lobby-join">Unirse</button>
+    </div>
+
+    <div id="lobby-room" class="hidden" style="width:100%">
+      <div class="room-code" id="lobby-room-code">······</div>
+      <div class="row-actions" style="justify-content:center;margin-bottom:4px">
+        <button class="btn small" id="lobby-copy">Copiar invitación</button>
+      </div>
+      <input id="lobby-link" class="lobby-link" readonly tabindex="-1" aria-hidden="true">
+      <div class="lobby-players" id="lobby-players"></div>
+      <div id="lobby-seats-row" class="lobby-seats">
+        <span class="lobby-seats-lab">Jugadores en la mesa</span>
+        <div class="seg" id="lobby-seats">
+          <button data-seats="2">2</button><button data-seats="3">3</button><button data-seats="4">4</button>
+        </div>
+      </div>
+      <div class="row-actions" style="justify-content:center">
+        <button class="btn small" id="lobby-rules">Reglas</button>
+        <button class="btn primary" id="lobby-start">Empezar</button>
+      </div>
+    </div>
+
+    <div id="lobby-status" class="lobby-status"></div>
+    <div class="row-actions"><button class="btn small" id="lobby-back">Volver</button></div>
+  </div>
+</div>
+
+<!-- ======================= resultado ======================= -->
+<div id="result" class="screen hidden">
+  <div class="panel">
+    <h2 id="result-title">Fin de la ronda</h2>
+    <p class="hint" id="result-sub"></p>
+    <div id="result-scores"></div>
+    <div class="row-actions" style="justify-content:center">
+      <button class="btn primary" id="btn-again">Revancha</button>
+      <button class="btn" id="btn-next" style="display:none">Siguiente ronda</button>
+      <button class="btn" id="btn-tomenu">Menú</button>
+    </div>
+  </div>
+</div>
+
+<!-- Aviso de fallo. Va en linea y antes del modulo a proposito: si el propio
+     src/main.js no llega a cargarse (un archivo que falta en el APK, un
+     navegador que no entiende algo), la pantalla se quedaria en negro sin una
+     sola pista. Asi siempre hay algo que leer y que copiar. -->
+<div id="crash" class="hidden">
+  <div class="panel">
+    <h2 id="crash-title">Algo ha fallado</h2>
+    <p class="hint" id="crash-msg"></p>
+    <pre id="crash-detail"></pre>
+    <div class="row-actions" style="justify-content:center">
+      <button class="btn small" id="crash-copy">Copiar el detalle</button>
+      <button class="btn small" id="crash-reload">Reintentar</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var mostrado = false;
+  function texto(el, v) { document.getElementById(el).textContent = v; }
+  function mostrar(titulo, mensaje, detalle) {
+    if (mostrado) return;              // el primer fallo es el que importa
+    mostrado = true;
+    texto('crash-title', titulo);
+    texto('crash-msg', mensaje);
+    texto('crash-detail', detalle || '');
+    document.getElementById('crash').classList.remove('hidden');
+  }
+  window.__crash = mostrar;
+
+  window.addEventListener('error', function (e) {
+    // Un recurso que no carga (una carta, por ejemplo) dispara este evento sin
+    // mensaje: eso no tumba la partida y no merece tapar la pantalla.
+    if (!e.message && !e.error) return;
+    mostrar('Algo ha fallado', 'El juego se ha parado por un error.',
+      (e.message || '') + '\n' + (e.filename || '') + ':' + (e.lineno || '') +
+      '\n' + ((e.error && e.error.stack) || ''));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    mostrar('Algo ha fallado', 'Una operacion no se pudo completar.',
+      String((r && r.stack) || (r && r.message) || r));
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.getElementById('crash-reload').addEventListener('click', function () {
+      location.reload();
+    });
+    document.getElementById('crash-copy').addEventListener('click', function () {
+      var t = document.getElementById('crash-detail').textContent + '\n\n' +
+        navigator.userAgent + '\n' + screen.width + 'x' + screen.height;
+      var b = document.getElementById('crash-copy');
+      function hecho() { b.textContent = 'Copiado'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(t).then(hecho, seleccionar);
+      } else seleccionar();
+      function seleccionar() {
+        var pre = document.getElementById('crash-detail');
+        var r = document.createRange();
+        r.selectNodeContents(pre);
+        var sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        b.textContent = 'Seleccionado: copialo a mano';
+      }
+    });
+  });
+})();
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

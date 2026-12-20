@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="woodRim" cx="50%" cy="50%" r="50%">
+      <stop offset="84%" stop-color="#8C5127"/>
+      <stop offset="92%" stop-color="#B36B36"/>
+      <stop offset="98%" stop-color="#6B3A18"/>
+      <stop offset="100%" stop-color="#4A260D"/>
+    </radialGradient>
+    <radialGradient id="tealFelt" cx="50%" cy="50%" r="50%">
+      <stop offset="40%" stop-color="#1D5673"/>
+      <stop offset="85%" stop-color="#12384D"/>
+      <stop offset="100%" stop-color="#0B2433"/>
+    </radialGradient>
+    <radialGradient id="centerArena" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3D367A"/>
+      <stop offset="78%" stop-color="#272252"/>
+      <stop offset="100%" stop-color="#1B173B"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Outer Wood Table -->
+  <circle cx="512" cy="512" r="508" fill="url(#woodRim)"/>
+  <!-- Golden Inner Bevel -->
+  <circle cx="512" cy="512" r="436" fill="none" stroke="#FFD15C" stroke-width="10"/>
+  <circle cx="512" cy="512" r="430" fill="url(#tealFelt)" stroke="#704214" stroke-width="4"/>
+
+  <!-- Circuit Board Tech Traces -->
+  
+      <g transform="rotate(0.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(22.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(45.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(67.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(90.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(112.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(135.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(157.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(180.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(202.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(225.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(247.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(270.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(292.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(315.0 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+      <g transform="rotate(337.5 512 512)">
+        <polyline points="512,240 512,155 532,135 532,96" fill="none" stroke="#E5B552" stroke-width="3" opacity="0.45"/>
+        <circle cx="532" cy="96" r="4.5" fill="#FFE082" opacity="0.65"/>
+        <polyline points="526,240 526,175 552,148 552,112" fill="none" stroke="#4FD1C5" stroke-width="2" opacity="0.35"/>
+        <circle cx="552" cy="112" r="3.5" fill="#81E6D9" opacity="0.55"/>
+      </g>
+    
+
+  <!-- Central Purple-Indigo Arena -->
+  <circle cx="512" cy="512" r="245" fill="url(#centerArena)" stroke="#6C63B5" stroke-width="5"/>
+  <circle cx="512" cy="512" r="236" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="0.22"/>
+</svg>

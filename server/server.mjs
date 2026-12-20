@@ -1,0 +1,216 @@
+// Servidor dedicado y autoritativo (Hito 5). Node + WebSocket, varias salas.
+// Arranque:  node server/server.mjs --port=9080
+// El mazo, la semilla y las manos ajenas NUNCA salen del servidor.
+import { WebSocketServer } from 'ws';
+import { GameSession } from '../src/game_session.js';
+import { RuleSettings } from '../src/rule_settings.js';
+import { Phase } from '../src/game_state.js';
+
+const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '--port=9080').split('=')[1]);
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const RECONNECT_MS = 60_000;
+const EMPTY_ROOM_MS = 60_000;
+
+/** @type {Map<string, Room>} */
+const rooms = new Map();
+
+function new_code() {
+  let c;
+  do { c = Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join(''); }
+  while (rooms.has(c));
+  return c;
+}
+
+class Room {
+  constructor(code) {
+    this.code = code;
+    this.seats = [];        // { token, peer, name, is_bot, connected, disconnect_at }
+    this.host = 0;
+    this.rules = RuleSettings.classic();
+    this.session = null;
+    this.seq = 0;
+    this.started = false;
+    this.empty_since = Date.now();
+  }
+
+  seat_of(peer) { return this.seats.findIndex((s) => s && s.peer === peer); }
+
+  broadcast(method, payload) {
+    for (const s of this.seats) if (s && s.connected && s.peer) send(s.peer, method, payload);
+  }
+
+  lobby_dict() {
+    return {
+      code: this.code, host: this.host, started: this.started,
+      rules: this.rules.to_dict(),
+      seats: this.seats.map((s) => ({ name: s.name, is_bot: s.is_bot, connected: s.connected })),
+    };
+  }
+
+  sync_lobby() { this.broadcast('rpc_sync_lobby', this.lobby_dict()); }
+
+  /** Cada evento lleva un seq_id incremental por sala. */
+  push_events(events) {
+    if (!events.length) return;
+    const batch = events.map((e) => ({ ...e, seq_id: ++this.seq }));
+    this.broadcast('rpc_sync_events', { events: batch });
+    for (let i = 0; i < this.seats.length; i++) this.send_private_hand(i);
+    if (this.session && (this.session.state.phase === Phase.ROUND_OVER
+      || this.session.state.phase === Phase.GAME_OVER)) this.started = false;
+  }
+
+  send_private_hand(seat) {
+    const s = this.seats[seat];
+    if (!s || !s.connected || !s.peer || !this.session) return;
+    send(s.peer, 'rpc_sync_private_hand', {
+      seat, hand: this.session.state.hands[seat].map((c) => c.to_dict()), seq_id: this.seq,
+    });
+  }
+
+  send_full_state(seat) {
+    const s = this.seats[seat];
+    if (!s || !s.peer || !this.session) return;
+    send(s.peer, 'rpc_sync_full_state', { seq_id: this.seq, state: this.session.state.to_public_dict(seat) });
+  }
+
+  tick(dt) {
+    if (!this.session || !this.started) return;
+    // Un bot juega por el asiento desconectado.
+    for (let i = 0; i < this.seats.length; i++) {
+      const s = this.seats[i];
+      if (!s) continue;
+      if (!s.connected && !s.is_bot) this.session.bot_seats[i] = true;
+      if (s.connected && !s.is_bot) this.session.bot_seats[i] = false;
+    }
+    this.push_events(this.session.tick(dt));
+  }
+}
+
+function send(peer, method, payload) {
+  if (peer.readyState === 1) peer.send(JSON.stringify({ method, payload }));
+}
+function error(peer, code, message) { send(peer, 'rpc_sync_error', { code, message }); }
+
+const wss = new WebSocketServer({ port: PORT });
+console.log(`[servidor] escuchando en ws://0.0.0.0:${PORT}`);
+
+wss.on('connection', (peer) => {
+  peer.on('message', (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { return; }
+    handle(peer, msg.method, msg.payload || {});
+  });
+  peer.on('close', () => {
+    for (const room of rooms.values()) {
+      const i = room.seat_of(peer);
+      if (i < 0) continue;
+      room.seats[i].connected = false;
+      room.seats[i].peer = null;
+      room.seats[i].disconnect_at = Date.now();
+      if (i === room.host) {
+        const next = room.seats.findIndex((s) => s.connected && !s.is_bot);
+        if (next >= 0) room.host = next;       // otro humano hereda el rol
+      }
+      room.sync_lobby();
+    }
+  });
+});
+
+function handle(peer, method, p) {
+  // El servidor identifica al emisor por su conexion: nunca confia en un indice del cliente.
+  switch (method) {
+    case 'rpc_request_create_room': {
+      const room = new Room(new_code());
+      rooms.set(room.code, room);
+      room.seats.push({ token: crypto.randomUUID(), peer, name: String(p.name || 'Anfitrion').slice(0, 16), is_bot: false, connected: true });
+      room.host = 0;
+      send(peer, 'rpc_sync_lobby', room.lobby_dict());
+      send(peer, 'rpc_room_token', { token: room.seats[0].token, code: room.code, seat: 0 });
+      return;
+    }
+    case 'rpc_request_join_room': {
+      const room = rooms.get(String(p.code || '').toUpperCase());
+      if (!room) return error(peer, 'no_room', 'Esa sala no existe.');
+      if (room.started) return error(peer, 'started', 'La partida ya ha empezado.');
+      if (room.seats.length >= 4) return error(peer, 'full', 'La sala esta llena.');
+      const seat = room.seats.length;
+      room.seats.push({ token: crypto.randomUUID(), peer, name: String(p.name || `Jugador ${seat + 1}`).slice(0, 16), is_bot: false, connected: true });
+      send(peer, 'rpc_room_token', { token: room.seats[seat].token, code: room.code, seat });
+      room.sync_lobby();
+      return;
+    }
+    case 'rpc_request_reconnect': {
+      const room = rooms.get(String(p.code || '').toUpperCase());
+      if (!room) return error(peer, 'no_room', 'Esa sala no existe.');
+      const i = room.seats.findIndex((s) => s.token === p.token);
+      if (i < 0) return error(peer, 'no_seat', 'Token invalido.');
+      if (Date.now() - (room.seats[i].disconnect_at || 0) > RECONNECT_MS) return error(peer, 'expired', 'Se agoto el tiempo para volver.');
+      room.seats[i].peer = peer;
+      room.seats[i].connected = true;
+      room.sync_lobby();
+      room.send_full_state(i);
+      room.send_private_hand(i);
+      return;
+    }
+    default: break;
+  }
+
+  // El resto exige estar sentado en una sala.
+  let room = null, seat = -1;
+  for (const r of rooms.values()) { const i = r.seat_of(peer); if (i >= 0) { room = r; seat = i; break; } }
+  if (!room) return error(peer, 'no_seat', 'No estas en ninguna sala.');
+
+  switch (method) {
+    case 'rpc_request_set_rules':
+      if (seat !== room.host || room.started) return;     // solo el anfitrion edita
+      room.rules = RuleSettings.from_dict(p.rules);
+      room.sync_lobby();
+      return;
+    case 'rpc_request_start': {
+      if (seat !== room.host || room.started) return;
+      if (room.seats.length < 2) return error(peer, 'too_few', 'Hacen falta al menos 2 participantes.');
+      room.session = new GameSession({
+        player_count: room.seats.length,
+        rules: room.rules,
+        names: room.seats.map((s) => s.name),
+        bot_seats: room.seats.map((s) => s.is_bot),
+      });
+      room.started = true;
+      room.seq = 0;
+      room.sync_lobby();
+      room.push_events(room.session.start_round());
+      return;
+    }
+    case 'rpc_request_play_card': return room.push_events(room.session?.play_card(seat, String(p.card_id)) || []);
+    case 'rpc_request_draw': return room.push_events(room.session?.draw(seat) || []);
+    case 'rpc_request_pass': return room.push_events(room.session?.pass_turn(seat) || []);
+    case 'rpc_request_choose_color': return room.push_events(room.session?.choose_color(seat, p.color | 0) || []);
+    case 'rpc_request_swap_target': return room.push_events(room.session?.choose_swap_target(seat, p.target | 0) || []);
+    case 'rpc_request_challenge': return room.push_events(room.session?.resolve_challenge(seat, !!p.challenge) || []);
+    case 'rpc_request_call_uno': return room.push_events(room.session?.call_uno(seat) || []);
+    case 'rpc_request_catch_uno': return room.push_events(room.session?.catch_uno(seat, p.target | 0) || []);
+    case 'rpc_request_full_state': return room.send_full_state(seat);
+    case 'rpc_request_leave': {
+      room.seats[seat].connected = false;
+      room.seats[seat].peer = null;
+      room.sync_lobby();
+      return;
+    }
+    default: return error(peer, 'unknown', `Metodo desconocido: ${method}`);
+  }
+}
+
+// Reloj de salas: 20 Hz.
+let last = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const dt = (now - last) / 1000;
+  last = now;
+  for (const [code, room] of rooms) {
+    room.tick(dt);
+    const humans = room.seats.filter((s) => s.connected && !s.is_bot).length;
+    if (humans === 0) {
+      if (now - room.empty_since > EMPTY_ROOM_MS) { rooms.delete(code); console.log(`[servidor] sala ${code} cerrada`); }
+    } else room.empty_since = now;
+  }
+}, 50);

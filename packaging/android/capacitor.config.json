@@ -1,0 +1,13 @@
+{
+  "appId": "com.cartaslocas.juego3d",
+  "appName": "Cartas Locas 3D",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "backgroundColor": "#121A2EFF"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

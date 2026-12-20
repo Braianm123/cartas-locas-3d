@@ -1,0 +1,35 @@
+{
+  "name": "Cartas Locas 3D",
+  "short_name": "Cartas Locas",
+  "description": "Juego de cartas 3D en español, inspirado en UNO clásico y UNO Show 'Em No Mercy. Contra bots o en sala online de 2 a 4 jugadores.",
+  "lang": "es",
+  "dir": "ltr",
+  "id": "cartas-locas-3d",
+  "start_url": ".",
+  "scope": ".",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "orientation": "landscape",
+  "background_color": "#121A2E",
+  "theme_color": "#121A2E",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Un jugador",
+      "short_name": "Contra bots",
+      "url": "./?modo=solo",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Sala online",
+      "short_name": "Sala",
+      "url": "./?modo=sala",
+      "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

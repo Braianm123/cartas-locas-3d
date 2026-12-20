@@ -1,0 +1,26 @@
+node_modules/
+dist/
+
+# Generado: copia de la web para cada empaquetado (tools/build_dist.mjs)
+packaging/android/www/
+packaging/desktop/app/
+
+# Generado: proyecto nativo de Android. Se rehace entero con
+#   cd packaging/android && npm install && npm run nativo
+# Los ajustes del juego los vuelve a aplicar ajustes_nativos.mjs, y los iconos
+# tools/make_android_res.mjs. Por eso no viaja aqui: son cientos de archivos de
+# Gradle que no hemos escrito nosotros.
+packaging/android/android/
+
+# Generado: iconos de escritorio (tools/make_desktop_icons.mjs)
+packaging/desktop/iconos/
+
+# Resultados de compilacion
+packaging/desktop/salida/
+packaging/*.apk
+packaging/*.aab
+
+# Claves de firma. Nunca, bajo ningun concepto.
+*.keystore
+*.jks
+keystore.properties

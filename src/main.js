@@ -1,0 +1,804 @@
+// Punto de entrada: pantallas, bucle de juego y traduccion de eventos a vista.
+import { GAME_TITLE, GAME_SUBTITLE } from './config.js';
+import { CardData, CardColor, CardType, COLOR_HEX, COLOR_LABELS } from './card_data.js';
+import { RuleSettings, DeckType, RULE_LABELS, PRESET_NO_MERCY, PRESET_CLASSIC } from './rule_settings.js';
+import { GameSession, TURN_SECONDS, CHOICE_SECONDS } from './game_session.js';
+import { Phase } from './game_state.js';
+import { Table3D, preload_textures } from './table3d.js';
+import { Hud } from './hud.js';
+import { AudioManager } from './audio_manager.js';
+import { NetworkManager, parse_room_code, invite_url, MAX_SEATS } from './network_manager.js';
+import * as pwa from './pwa.js';
+
+const $ = (id) => document.getElementById(id);
+const LOCAL = 0;            // asiento por defecto en partida local
+
+class Game {
+  constructor() {
+    this.table = new Table3D($('canvas'));
+    this.audio = new AudioManager();
+    this.rules = RuleSettings.classic();
+    this.session = null;
+    this.queue = [];
+    this.draining = false;
+    this.bots = 1;
+    this.me = LOCAL;          // asiento del jugador en la mesa (0 en local)
+    this.online = null;       // NetworkManager cuando la partida es en linea
+    this.rules_from = 'bots'; // de donde se abrio la pantalla de reglas
+    this.seat_choice = 0;     // sillas elegidas por el anfitrion (0 = automatico)
+    this.last_t = performance.now();
+
+    this.hud = new Hud(this.table, {
+      on_play: (id) => this.try_play(id),
+      on_uno: () => this.press_uno(),
+      on_pass: () => this.order('pass', {}, () => this.session.pass_turn(this.me)),
+      on_color: (c) => this.pick_color(c),
+      on_challenge: (v) => this.order('challenge', { value: v }, () => this.session.resolve_challenge(this.me, v)),
+      on_avatar: (i) => this.pick_avatar(i),
+    });
+
+    $('title-main').textContent = GAME_TITLE;
+    $('subtitle-main').textContent = GAME_SUBTITLE;
+    document.title = GAME_TITLE;
+
+    this.bind_ui();
+    this.build_rule_selector();
+    window.addEventListener('resize', () => { this.table.resize(); this.hud.layout_avatars(); this.sync_hud(); });
+    $('canvas').addEventListener('pointerdown', (e) => this.on_canvas(e));
+    window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
+    // Al cerrar la pestana se avisa: asi la silla pasa a un bot al momento y
+    // no hay que esperar a que el canal note la ausencia.
+    window.addEventListener('pagehide', () => { if (this.online) this.online.close(); });
+    preload_textures([CardData.back_texture_path(), 'assets/environment/table_surface_albedo.svg',
+      'assets/environment/turn_ring_arrows.svg']);
+    requestAnimationFrame(() => this.loop());
+  }
+
+  // ------------------------------------------------------------------ pantallas
+  show(id) {
+    for (const s of ['menu', 'bots', 'rules', 'lobby', 'result']) $(s).classList.toggle('hidden', s !== id);
+    $('hud').classList.toggle('hidden', id !== null);
+    if (id === null) $('hud').classList.remove('hidden');
+  }
+
+  bind_ui() {
+    $('btn-single').addEventListener('click', () => { this.audio.unlock(); this.audio.click(); this.leave_room(); this.show('bots'); });
+    $('btn-online').addEventListener('click', () => { this.audio.unlock(); this.audio.click(); this.show('lobby'); });
+    $('bots-back').addEventListener('click', () => this.show('menu'));
+    $('lobby-back').addEventListener('click', () => { this.leave_room(); this.show('menu'); });
+    $('rules-back').addEventListener('click', () => this.show(this.rules_from || 'bots'));
+    for (const b of document.querySelectorAll('[data-bots]')) {
+      b.addEventListener('click', () => {
+        this.bots = parseInt(b.dataset.bots, 10); this.audio.click();
+        this.rules_from = 'bots'; this.show('rules');
+      });
+    }
+    $('rules-start').addEventListener('click', () => {
+      if (this.rules_from === 'lobby') {           // el anfitrion solo las guarda
+        if (this.online) this.online.set_rules(this.rules);
+        this.show('lobby');
+      } else this.start_game();
+    });
+    $('btn-menu').addEventListener('click', () => { this.leave_room(); this.session = null; this.show('menu'); });
+    $('btn-tomenu').addEventListener('click', () => { this.leave_room(); this.session = null; this.show('menu'); });
+    $('btn-again').addEventListener('click', () => { this.leave_room(); this.start_game(); });
+    $('btn-next').addEventListener('click', () => {
+      $('result').classList.add('hidden');
+      this.order('next_round', {}, () => this.session.next_round());
+    });
+    // Instalar: el boton solo aparece cuando el navegador lo ofrece de verdad.
+    pwa.start();
+    pwa.on_change((st) => $('btn-install').classList.toggle('hidden', !st.installable));
+    $('btn-install').addEventListener('click', async () => {
+      this.audio.click();
+      const r = await pwa.install();
+      if (r === 'instalada') $('btn-install').classList.add('hidden');
+    });
+
+    $('btn-sound').addEventListener('click', () => {
+      this.audio.unlock();
+      const on = !this.audio.enabled;
+      this.audio.set_enabled(on);
+      $('btn-sound').textContent = `Sonido: ${on ? 'activado' : 'apagado'}`;
+    });
+    $('lobby-create').addEventListener('click', () => this.room_create());
+    $('lobby-join').addEventListener('click', () => this.room_join());
+    $('lobby-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.room_join(); });
+    $('lobby-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.room_create(); });
+    $('lobby-copy').addEventListener('click', () => this.copy_invite());
+    $('lobby-rules').addEventListener('click', () => { this.rules_from = 'lobby'; this.show('rules'); });
+    $('lobby-start').addEventListener('click', () => this.room_start());
+    for (const b of $('lobby-seats').children) {
+      b.addEventListener('click', () => {
+        if (b.disabled) return;
+        this.seat_choice = parseInt(b.dataset.seats, 10);
+        this.audio.click();
+        if (this.online) this.render_lobby(this.online.lobby_info());
+      });
+    }
+    const params = new URLSearchParams(location.search);
+    const room = params.get('room');
+    if (room) { $('lobby-code').value = room; this.show('lobby'); }
+    // Accesos directos del icono instalado (manifest.webmanifest).
+    else if (params.get('modo') === 'sala') this.show('lobby');
+    else if (params.get('modo') === 'solo') this.show('bots');
+    $('lobby-name').value = localStorage.getItem('uno3d_name') || '';
+  }
+
+  // ------------------------------------------------------------- selector reglas
+  build_rule_selector() {
+    const list = $('rules-list');
+    const defs = [
+      { key: 'deck_type', kind: 'seg', options: [['Clásico', DeckType.CLASSIC], ['No Mercy', DeckType.NO_MERCY]] },
+      { key: 'stacking_enabled', kind: 'bool' },
+      { key: 'mixed_stacking', kind: 'bool' },
+      { key: 'seven_rule', kind: 'bool' },
+      { key: 'zero_rule', kind: 'bool' },
+      { key: 'mercy_enabled', kind: 'bool' },
+      { key: 'mercy_limit', kind: 'step', min: 10, max: 40 },
+      { key: 'draw_until_match', kind: 'bool' },
+      { key: 'force_play_drawn', kind: 'bool' },
+      { key: 'jump_in', kind: 'bool' },
+      { key: 'challenge_wild4', kind: 'bool' },
+      { key: 'uno_penalty_cards', kind: 'step', min: 0, max: 6 },
+      { key: 'win_points', kind: 'seg', options: [['Una ronda', 0], ['250', 250], ['500', 500]] },
+    ];
+    list.innerHTML = '';
+    this.rule_rows = [];
+    for (const d of defs) {
+      const row = document.createElement('div');
+      row.className = 'rule';
+      const lab = document.createElement('label');
+      lab.textContent = RULE_LABELS[d.key];
+      row.appendChild(lab);
+      let ctrl;
+      if (d.kind === 'bool') {
+        ctrl = document.createElement('div');
+        ctrl.className = 'switch';
+        ctrl.innerHTML = '<i></i>';
+        ctrl.addEventListener('click', () => {
+          if (this.rules.is_disabled(d.key)) return;
+          this.rules[d.key] = !this.rules[d.key];
+          this.audio.click(); this.refresh_rules();
+        });
+      } else if (d.kind === 'seg') {
+        ctrl = document.createElement('div');
+        ctrl.className = 'seg';
+        for (const [text, val] of d.options) {
+          const b = document.createElement('button');
+          b.textContent = text; b.dataset.val = String(val);
+          b.addEventListener('click', () => { this.rules[d.key] = val; this.audio.click(); this.refresh_rules(); });
+          ctrl.appendChild(b);
+        }
+      } else {
+        ctrl = document.createElement('div');
+        ctrl.className = 'stepper';
+        const minus = document.createElement('button'); minus.textContent = '−';
+        const val = document.createElement('span');
+        const plus = document.createElement('button'); plus.textContent = '+';
+        minus.addEventListener('click', () => { this.rules[d.key] = Math.max(d.min, this.rules[d.key] - 1); this.audio.click(); this.refresh_rules(); });
+        plus.addEventListener('click', () => { this.rules[d.key] = Math.min(d.max, this.rules[d.key] + 1); this.audio.click(); this.refresh_rules(); });
+        ctrl.append(minus, val, plus);
+        ctrl.valEl = val;
+      }
+      row.appendChild(ctrl);
+      list.appendChild(row);
+      this.rule_rows.push({ def: d, row, ctrl });
+    }
+    $('sw-nomercy').addEventListener('click', () => {
+      const on = this.rules.preset_name !== 'No Mercy';
+      this.rules = on ? RuleSettings.no_mercy() : RuleSettings.classic();
+      this.audio.click(); this.refresh_rules();
+    });
+    this.refresh_rules();
+  }
+
+  refresh_rules() {
+    for (const { def, row, ctrl } of this.rule_rows) {
+      const disabled = this.rules.is_disabled(def.key);
+      row.classList.toggle('off', disabled);
+      if (def.kind === 'bool') ctrl.classList.toggle('on', !disabled && !!this.rules[def.key]);
+      else if (def.kind === 'seg') {
+        for (const b of ctrl.children) b.classList.toggle('sel', String(this.rules[def.key]) === b.dataset.val);
+      } else ctrl.valEl.textContent = String(this.rules[def.key]);
+    }
+    $('preset-tag').textContent = this.rules.preset_name;
+    $('sw-nomercy').classList.toggle('on', this.rules.preset_name === 'No Mercy');
+  }
+
+  // ------------------------------------------------------------------ partida
+  start_game() {
+    this.audio.unlock();
+    if (pwa.is_installed()) pwa.go_fullscreen();
+    this.online = null;
+    this.me = LOCAL;
+    const count = this.bots + 1;
+    const names = ['Tú'];
+    const bot_names = ['Nina', 'Teo', 'Lia'];
+    for (let i = 0; i < this.bots; i++) names.push(bot_names[i]);
+    this.session = new GameSession({ player_count: count, rules: this.rules, names });
+    this.table.set_seats(count, this.me);
+    this.hud.set_players(names, count, this.me);
+    this.hud.selected = null;
+    const paths = new Set();
+    for (const c of this.session.state.deck) paths.add(c.get_texture_path());
+    this.show(null);
+    for (const s of ['menu', 'bots', 'rules', 'lobby', 'result']) $(s).classList.add('hidden');
+    preload_textures([...paths].slice(0, 80));
+    this.audio.deal();
+    this.enqueue(this.session.start_round());
+  }
+
+  // --------------------------------------------------------------- en linea
+  lobby_say(text, kind = '') {
+    $('lobby-status').textContent = text || '';
+    $('lobby-status').className = `lobby-status${kind ? ' ' + kind : ''}`;
+  }
+
+  lobby_name() {
+    const n = $('lobby-name').value.trim().slice(0, 14);
+    if (n) localStorage.setItem('uno3d_name', n);
+    return n;
+  }
+
+  net_callbacks() {
+    return {
+      on_lobby: (info) => this.render_lobby(info),
+      on_start: (info) => this.begin_online(info),
+      on_events: (ev) => this.enqueue(ev),
+      on_state: () => { if (this.session) this.sync_all(); },
+      // Durante la partida el vestibulo no se ve: el aviso va al HUD.
+      on_error: (t) => { this.lobby_say(t, 'bad'); if (this.session) this.hud.toast(t, 4200); },
+    };
+  }
+
+  async room_create() {
+    const name = this.lobby_name();
+    if (!name) { this.lobby_say('Escribe tu nombre para que los demás te reconozcan.', 'bad'); return; }
+    this.audio.click();
+    this.leave_room();
+    this.lobby_say('Abriendo la sala…');
+    const net = new NetworkManager(this.net_callbacks());
+    this.online = net;
+    if (!await net.create(name, this.rules)) { if (this.online === net) this.online = null; }
+  }
+
+  async room_join() {
+    const name = this.lobby_name();
+    if (!name) { this.lobby_say('Escribe tu nombre para que los demás te reconozcan.', 'bad'); return; }
+    const code = parse_room_code($('lobby-code').value);
+    if (!code) { this.lobby_say('Ese código no vale: son 6 letras y números, o el enlace completo.', 'bad'); return; }
+    this.audio.click();
+    this.leave_room();
+    this.lobby_say(`Buscando la sala ${code}…`);
+    const net = new NetworkManager(this.net_callbacks());
+    this.online = net;
+    if (!await net.join(code, name)) { if (this.online === net) this.online = null; }
+  }
+
+  room_start() {
+    if (!this.online || !this.online.is_host) return;
+    const info = this.online.lobby_info();
+    const humans = info.players.length;
+    this.audio.click();
+    // Las sillas vacias las ocupan bots, como en una partida local.
+    this.online.start(Math.max(2, Math.min(MAX_SEATS, this.seat_choice || humans)));
+  }
+
+  copy_invite() {
+    if (!this.online || !this.online.code) return;
+    const url = invite_url(this.online.code);
+    const done = () => this.lobby_say('Enlace copiado: pégalo donde quieras.', 'good');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, () => this.show_invite_fallback(url));
+    } else this.show_invite_fallback(url);
+  }
+
+  /** Sin portapapeles (o sin permiso): se deja el enlace seleccionado. */
+  show_invite_fallback(url) {
+    const el = $('lobby-link');
+    el.style.position = 'static';
+    el.style.opacity = '1';
+    el.style.width = '100%';
+    el.style.height = 'auto';
+    el.style.pointerEvents = 'auto';
+    el.className = 'btn lobby-input';
+    el.value = url;
+    el.removeAttribute('aria-hidden');
+    el.select();
+    this.lobby_say('Copia este enlace a mano y mándaselo a quien quieras.', '');
+  }
+
+  render_lobby(info) {
+    const joined = !!info.code;
+    $('lobby-entry').classList.toggle('hidden', joined);
+    $('lobby-room').classList.toggle('hidden', !joined);
+    if (!joined) return;
+    $('lobby-room-code').textContent = info.code;
+    $('lobby-start').style.display = info.is_host ? '' : 'none';
+    $('lobby-rules').style.display = info.is_host ? '' : 'none';
+    $('lobby-seats-row').style.display = info.is_host ? '' : 'none';
+    const box = $('lobby-players');
+    box.innerHTML = '';
+    for (const p of info.players) {
+      const row = document.createElement('div');
+      row.className = 'lobby-player' + (p.bot ? ' bot' : (p.connected ? '' : ' off'));
+      const tag = p.you ? 'tú' : (p.bot ? 'bot' : (p.connected ? '' : 'desconectado'));
+      row.innerHTML = `<span class="dot"></span><span class="who"></span><span class="tag">${tag}</span>`;
+      row.querySelector('.who').textContent = `${p.seat === 0 ? '👑 ' : ''}${p.name}`;
+      box.appendChild(row);
+    }
+    if (info.is_host) {
+      const humans = info.players.length;
+      // Las sillas no pueden ser menos que las personas ya dentro.
+      if (this.seat_choice < humans) this.seat_choice = Math.max(2, humans);
+      const seats = Math.max(2, Math.min(MAX_SEATS, this.seat_choice));
+      for (const b of $('lobby-seats').children) {
+        const v = parseInt(b.dataset.seats, 10);
+        b.disabled = v < humans;
+        b.classList.toggle('sel', v === seats);
+      }
+      const bots = seats - humans;
+      $('lobby-start').textContent = bots > 0 ? `Empezar · ${bots} bot${bots > 1 ? 's' : ''}` : `Empezar · ${seats} jugadores`;
+      if (!info.sealed) this.lobby_say('Este navegador no cifra las manos: se juega igual, pero evita partidas importantes.', 'bad');
+      else if (humans < 2) this.lobby_say('Comparte la invitación, o empieza ya y los bots ocupan las sillas libres.');
+      else this.lobby_say(`${humans} personas dentro${bots > 0 ? ` y ${bots} bot${bots > 1 ? 's' : ''}` : ''}. Puedes empezar cuando queráis.`, 'good');
+    } else {
+      this.lobby_say('Dentro de la sala. Esperando a que empiece quien la creó.', 'good');
+    }
+  }
+
+  begin_online(info) {
+    this.audio.unlock();
+    this.me = info.me;
+    this.rules = info.rules.clone();
+    this.session = info.session;
+    this.queue.length = 0;
+    this.refresh_rules();
+    this.table.set_seats(info.player_count, this.me);
+    const players = this.online.lobby_info().players;
+    const faces = info.names.map((_, i) => (players[i] && players[i].bot ? '🤖' : '🧑'));
+    this.hud.set_players(info.names, info.player_count, this.me, faces);
+    this.hud.selected = null;
+    this.show(null);
+    for (const sc of ['menu', 'bots', 'rules', 'lobby', 'result']) $(sc).classList.add('hidden');
+    this.audio.deal();
+    if (this.online.is_host) {
+      this.enqueue(this.session.start_round());
+    } else {
+      this.sync_all();
+      this.hud.set_banner('REPARTIENDO…');
+    }
+  }
+
+  leave_room() {
+    if (!this.online) return;
+    this.online.close();
+    this.online = null;
+    this.me = LOCAL;
+    this.lobby_say('');
+    $('lobby-entry').classList.remove('hidden');
+    $('lobby-room').classList.add('hidden');
+    this.seat_choice = 0;
+  }
+
+  /**
+   * Unico punto por el que pasa una intencion del jugador.
+   * En local y en el anfitrion se aplica al motor; en un cliente se manda al
+   * anfitrion, que es quien manda. `precheck` solo sirve para contestar al
+   * instante a una jugada imposible: la decision real la toma el anfitrion.
+   */
+  order(kind, data, local_fn, precheck = null) {
+    if (this.online && !this.online.is_host) {
+      if (!this.session || this.draining) return false;
+      if (precheck && !precheck()) { this.audio.block(); return false; }
+      this.online.send_intent(kind, data);
+      return true;
+    }
+    return this.act(local_fn);
+  }
+
+  /** Devuelve true si la intencion produjo eventos; false si se rechazo. */
+  act(fn) {
+    if (!this.session || this.draining) return false;
+    const ev = fn();
+    if (!ev || ev.length === 0) { this.audio.block(); return false; }
+    this.enqueue(ev);
+    return true;
+  }
+
+  try_play(card_id) {
+    if (!this.session) return;
+    const st = this.session.state;
+    let ok = false;
+    const eng = this.session.engine;
+    if (st.phase === Phase.PLAYING && st.current === this.me) {
+      ok = this.order('play', { card_id }, () => this.session.play_card(this.me, card_id),
+        () => eng.can_play(st, this.me, card_id));
+    } else if (this.rules.jump_in) {
+      ok = this.order('jump_in', { card_id }, () => this.session.jump_in(this.me, card_id),
+        () => eng.can_jump_in(st, this.me, card_id));
+    } else this.audio.block();
+    // Una jugada invalida solo sonaba: ahora la carta tambien se sacude.
+    if (!ok) this.hud.reject(card_id);
+  }
+
+  press_uno() {
+    if (!this.session) return;
+    const st = this.session.state;
+    const w = st.uno_window;
+    this.audio.unlock();
+    if (w && w.player !== this.me) this.order('catch_uno', { target: w.player }, () => this.session.catch_uno(this.me, w.player));
+    else this.order('call_uno', {}, () => this.session.call_uno(this.me));
+  }
+
+  pick_color(c) {
+    if (!this.session) return;
+    const st = this.session.state;
+    const chooser = st.pending_roulette ? st.current : (st.resume ? st.resume.player : st.current);
+    if (chooser !== this.me) return;
+    this.hud.show_color_wheel(false);
+    this.order('color', { color: c }, () => this.session.choose_color(this.me, c));
+  }
+
+  pick_avatar(i) {
+    if (!this.session) return;
+    const st = this.session.state;
+    if (st.phase !== Phase.CHOOSING_SWAP_TARGET) return;
+    if (!st.resume || st.resume.player !== this.me) return;
+    this.order('swap', { target: i }, () => this.session.choose_swap_target(this.me, i));
+  }
+
+  on_canvas(e) {
+    this.audio.unlock();
+    if (!this.session || this.draining) return;
+    const st = this.session.state;
+    if (st.phase !== Phase.PLAYING || st.current !== this.me) return;
+    const r = $('canvas').getBoundingClientRect();
+    if (this.table.deck_hit(e.clientX - r.left, e.clientY - r.top)) {
+      this.order('draw', {}, () => this.session.draw(this.me));
+    }
+  }
+
+  // ------------------------------------------------------------------ eventos
+  enqueue(ev) {
+    // El anfitrion publica lo que acaba de pasar antes de pintarlo.
+    if (this.online && this.online.is_host && ev && ev.length) this.online.broadcast(ev);
+    if (!ev || !ev.length) { this.sync_all(); return; }
+    this.queue.push(...ev);
+    this.drain();
+  }
+
+  async drain() {
+    if (this.draining) return;
+    this.draining = true;
+    this.session.set_paused(true);
+    this.hud.show_color_wheel(false);
+    this.hud.show_dialog(false);
+    while (this.queue.length) {
+      const e = this.queue.shift();
+      if (e.type === 'card_drawn') {
+        const run = [e];
+        while (this.queue.length && this.queue[0].type === 'card_drawn' && this.queue[0].player === e.player) {
+          run.push(this.queue.shift());
+        }
+        await this.animate_draws(e.player, run);
+      } else {
+        await this.play_event(e);
+      }
+    }
+    while (this.table.busy) await wait(0.04);
+    this.draining = false;
+    this.sync_all();
+    if (this.session) this.session.set_paused(false);
+  }
+
+  async play_event(e) {
+    const st = this.session.state;
+    switch (e.type) {
+      case 'round_started': {
+        // La mesa empieza vacia y las cartas salen del mazo, asiento por asiento.
+        this.table.sync_discard([]);
+        for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.table.sync_opponent(i, 0);
+        this.table.set_ring(st.active_color, st.direction);
+        this.hud.render_hand([], new Set(), false);
+        const dealt = 7 * st.player_count + 1;
+        this.table.sync_deck(st.deck.length + dealt);
+        await wait(0.2);
+        const targets = [];
+        for (let i = 0; i < st.player_count; i++) {
+          targets.push(i === this.me
+            ? { screen: this.hud.draw_target() }
+            : { world: this.table.seat_world_position(i) });
+        }
+        await this.table.animate_deal(targets, 7);
+        for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.table.sync_opponent(i, st.hands[i].length);
+        // La mano aparece en cuanto aterriza el reparto, antes de la primera
+        // del descarte: asi las cartas que vuelan se convierten en tu mano.
+        this.hud.deal_in();
+        this.sync_hud();
+        this.table.sync_deck(st.deck.length);
+        await this.table.animate_play(e.first_card, null, 0.42, this.table.deck_top_position());
+        this.table.sync_discard(st.discard.map((c) => c.to_dict()));
+        this.audio.card_hit();
+        this.table.pulse_ring();
+        await wait(0.2);
+        break;
+      }
+      case 'card_played': {
+        const local = e.player === this.me;
+        if (local) {
+          const el = this.hud.hand_el.querySelector(`[data-id="${e.card.id}"]`);
+          if (el) el.remove();
+        } else this.table.sync_opponent(e.player, e.hand_count);
+        this.audio.card_hit();
+        const card = CardData.from_dict(e.card);
+        if (card.draw_value >= 4) { this.table.shake(0.18, 0.25); this.audio.explosion(); }
+        await this.table.animate_play(
+          e.card,
+          local ? this.hud.card_screen(e.card.id) : null,
+          0.38,
+          local ? null : this.table.seat_world_position(e.player, 0.3),
+        );
+        this.table.sync_discard(st.discard.map((c) => c.to_dict()));
+        break;
+      }
+      case 'discard_all':
+        this.hud.toast(`¡Descarta todo! ${e.cards.length} cartas más`);
+        this.table.sync_discard(st.discard.map((c) => c.to_dict()));
+        this.table.sync_opponent(e.player, e.hand_count);
+        await wait(0.15);
+        break;
+      case 'color_changed':
+        this.table.set_ring(e.color, st.direction);
+        this.table.color_burst(e.color, 40);
+        this.audio.click();
+        break;
+      case 'direction_changed':
+        this.table.set_ring(st.active_color, e.direction);
+        this.hud.toast(e.direction > 0 ? 'Sentido horario ↻' : 'Sentido antihorario ↺');
+        await wait(0.12);
+        break;
+      case 'skipped':
+        this.hud.float(e.player, '¡SALTADO!', '#9FD4FF');
+        this.audio.block();
+        await wait(0.2);
+        break;
+      case 'skip_everyone':
+        this.hud.float(e.player, '¡OTRA VEZ!', '#F7C616');
+        await wait(0.2);
+        break;
+      case 'penalty_changed':
+        if (e.amount > 0) this.hud.set_banner(`¡ACUMULACIÓN +${e.amount}!`);
+        break;
+      case 'hands_swapped':
+        this.hud.float(e.a, '¡CAMBIO!', '#F7C616');
+        this.hud.float(e.b, '¡CAMBIO!', '#F7C616');
+        this.audio.deal();
+        await wait(0.45);
+        break;
+      case 'hands_rotated':
+        this.hud.toast('¡Las manos rotan!');
+        this.audio.deal();
+        await wait(0.45);
+        break;
+      case 'uno_window_opened':
+        if (e.player !== this.me) this.hud.set_uno('catch');
+        break;
+      case 'uno_called':
+        this.hud.float(e.player, '¡UNO!', '#F7C616');
+        this.table.burst(CardColor.YELLOW, this.table.seat_world_position(e.player, 0.42), 50);
+        this.audio.uno();
+        await wait(0.3);
+        break;
+      case 'uno_caught':
+        this.hud.toast(`¡PILLADO! ${this.session.names[e.target]} roba ${e.cards}`);
+        this.audio.block();
+        await wait(0.2);
+        break;
+      case 'uno_missed':
+        this.hud.toast(`${this.session.names[e.player]} no dijo UNO: roba ${e.cards}`);
+        this.audio.block();
+        await wait(0.2);
+        break;
+      case 'challenge_resolved':
+        this.hud.toast(e.challenged
+          ? (e.success ? '¡Desafío acertado! El lanzador roba 4' : 'Desafío fallido: robas 6')
+          : 'Aceptado: robas 4');
+        await wait(0.25);
+        break;
+      case 'roulette_done':
+        this.hud.toast(`Ruleta: ${e.count} cartas hasta sacar ${COLOR_LABELS[e.color].toLowerCase()}`);
+        await wait(0.2);
+        break;
+      case 'roulette_exhausted':
+        this.hud.toast('Mazo agotado durante la ruleta');
+        break;
+      case 'player_eliminated':
+        this.hud.float(e.player, '¡ELIMINADO!', '#FF6B6D');
+        this.table.burst(CardColor.RED, this.table.seat_world_position(e.player, 0.42), 70);
+        this.audio.eliminated();
+        this.table.sync_opponent(e.player, 0);
+        await wait(0.55);
+        break;
+      case 'deck_reshuffled':
+        this.hud.toast('Se baraja el descarte');
+        this.table.sync_deck(st.deck.length);
+        await wait(0.2);
+        break;
+      case 'deck_empty':
+        this.hud.toast('No quedan cartas para robar');
+        break;
+      case 'jump_in':
+        this.hud.toast('¡Jump-In!');
+        break;
+      case 'turn_timeout':
+        this.hud.toast('Tiempo agotado');
+        break;
+      case 'drawn_playable':
+        if (e.player === this.me) this.hud.toast('Puedes jugar esa carta o pasar');
+        break;
+      case 'turn_changed':
+        this.table.pulse_ring();
+        this.sync_hud();
+        break;
+      case 'round_over':
+        this.audio.victory();
+        await wait(0.5);
+        this.show_result(e);
+        break;
+      case 'game_over':
+        break;
+      default:
+        break;
+    }
+  }
+
+  async animate_draws(player, run) {
+    const st = this.session.state;
+    if (run.length >= 2) this.hud.float(player, `+${run.length}`, '#FFD166');
+    for (let i = 0; i < run.length; i++) {
+      const e = run[i];
+      this.table.sync_deck(e.deck_count);
+      this.audio.draw_card();
+      const face = player === this.me ? CardData.from_dict(e.card).get_texture_path() : null;
+      if (player === this.me) this.table.animate_draw(this.hud.draw_target(), 0.3, face);
+      else this.table.animate_draw(null, 0.34, null, this.table.seat_world_position(player));
+      if (player !== this.me) this.table.sync_opponent(player, e.hand_count);
+      await wait(0.08);                       // 0,08 s entre cartas
+    }
+    await wait(0.2);
+    this.sync_hud();
+  }
+
+  // ------------------------------------------------------------------ sync
+  sync_all() {
+    if (!this.session) return;
+    const st = this.session.state;
+    this.table.sync_deck(st.deck.length);
+    this.table.sync_discard(st.discard.map((c) => c.to_dict()));
+    for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.table.sync_opponent(i, st.hands[i].length);
+    this.table.set_ring(st.active_color, st.direction);
+    this.sync_hud();
+  }
+
+  sync_hud() {
+    if (!this.session) return;
+    const s = this.session, st = s.state, eng = s.engine;
+    const my_turn = st.phase === Phase.PLAYING && st.current === this.me;
+    const playable = new Set(st.current === this.me ? eng.playable_ids(st, this.me) : []);
+    this.hud.render_hand(st.hands[this.me], playable, my_turn);
+
+    for (let i = 0; i < st.player_count; i++) {
+      const is_actor = s.actor === i && !this.draining;
+      this.hud.set_avatar(i, {
+        count: st.hands[i].length,
+        turn: st.current === i && st.phase !== Phase.ROUND_OVER,
+        elim: st.eliminated[i],
+        pickable: st.phase === Phase.CHOOSING_SWAP_TARGET && st.resume && st.resume.player === this.me
+          && i !== this.me && !st.eliminated[i],
+        timer: is_actor ? { left: s.is_bot(i) ? -1 : s.timer, total: s.timer_total } : null,
+      });
+    }
+
+    // Banner (se oculta si hay una modal encima: la rueda ya lleva su titulo)
+    const chooser = st.pending_roulette ? st.current : (st.resume ? st.resume.player : -1);
+    if (st.pending_draw > 0) this.hud.set_banner(`¡ACUMULACIÓN +${st.pending_draw}!`);
+    else if (st.phase === Phase.CHOOSING_COLOR && chooser === this.me) this.hud.set_banner('ELIGE UN COLOR');
+    else if (my_turn) this.hud.set_banner('¡TU TURNO!');
+    else if (st.phase === Phase.CHOOSING_SWAP_TARGET && st.resume && st.resume.player === this.me) this.hud.set_banner('ELIGE UN RIVAL');
+    else if (st.phase === Phase.PLAYING || st.phase === Phase.CHOOSING_COLOR) this.hud.set_banner(`TURNO DE ${s.names[st.current].toUpperCase()}`);
+    else this.hud.set_banner(null);
+
+    // Modales
+    const wheel = st.phase === Phase.CHOOSING_COLOR && chooser === this.me && !this.draining;
+    this.hud.show_color_wheel(wheel, st.pending_roulette ? 'RULETA: ELIGE UN COLOR' : 'ELIGE UN COLOR');
+    const dlg = st.phase === Phase.CHALLENGING && st.challenge_data
+      && st.challenge_data.target === this.me && !this.draining;
+    this.hud.show_dialog(dlg);
+    if (wheel || dlg) this.hud.set_banner(null);
+
+    // Botones
+    this.hud.set_pass(eng.can_pass(st, this.me));
+    const w = st.uno_window;
+    if (w && w.player !== this.me) this.hud.set_uno('catch');
+    else if (st.hands[this.me].length <= 2 && st.hands[this.me].length > 0) this.hud.set_uno('hot');
+    else this.hud.set_uno('off');
+    const can_draw = my_turn && !st.has_drawn && (st.pending_draw > 0 || playable.size === 0);
+    this.hud.set_deck_hint(can_draw);
+    this.table.set_deck_ready(can_draw);
+    this.hud.layout_avatars();
+  }
+
+  show_result(e) {
+    const s = this.session, st = s.state;
+    const final = st.phase === Phase.GAME_OVER;
+    $('result-title').textContent = e.winner === this.me ? '¡Has ganado!' : `Gana ${s.names[e.winner]}`;
+    $('result-sub').textContent = final
+      ? `${e.points} puntos en esta ronda. Partida terminada.`
+      : `${e.points} puntos en esta ronda. Se juega hasta ${this.rules.win_points}.`;
+    const box = $('result-scores');
+    box.innerHTML = '';
+    const order = st.scores.map((v, i) => [i, v]).sort((a, b) => b[1] - a[1]);
+    for (const [i, v] of order) {
+      const row = document.createElement('div');
+      row.className = 'score-row' + (i === e.winner ? ' win' : '');
+      row.innerHTML = `<span>${s.names[i]}${st.eliminated[i] ? ' (eliminado)' : ''}</span><span>${v} pts</span>`;
+      box.appendChild(row);
+    }
+    const guest = !!(this.online && !this.online.is_host);
+    $('btn-next').style.display = final || guest ? 'none' : '';
+    $('btn-again').style.display = final && !this.online ? '' : 'none';
+    if (guest && !final) $('result-sub').textContent += ' Esperando a quien creó la sala.';
+    $('result').classList.remove('hidden');
+  }
+
+  // ------------------------------------------------------------------ bucle
+  loop() {
+    const now = performance.now();
+    const dt = Math.min((now - this.last_t) / 1000, 0.05);
+    this.last_t = now;
+    if (this.session && !this.draining) {
+      const ev = this.session.tick(dt);
+      if (ev.length) this.enqueue(ev);
+      else this.tick_hud();
+    }
+    this.table.render(dt);
+    requestAnimationFrame(() => this.loop());
+  }
+
+  tick_hud() {
+    const s = this.session;
+    if (!s || s.actor < 0) { this.hud.set_timer(null); return; }
+    if (s.is_bot(s.actor)) { this.hud.set_timer(`${s.names[s.actor]} está pensando…`); }
+    else if (s.timer >= 0) this.hud.set_timer(`${Math.ceil(s.timer)} s`);
+    else this.hud.set_timer(null);
+    const circ = this.hud.avatars[s.actor];
+    if (circ && !s.is_bot(s.actor)) {
+      this.hud.set_avatar(s.actor, {
+        count: s.state.hands[s.actor].length,
+        turn: s.state.current === s.actor,
+        elim: s.state.eliminated[s.actor],
+        pickable: circ.classList.contains('pickable'),
+        timer: { left: s.timer, total: s.timer_total },
+      });
+    }
+  }
+}
+
+function wait(sec) { return new Promise((r) => setTimeout(r, sec * 1000)); }
+
+try {
+  window.game = new Game();
+} catch (err) {
+  // Sin WebGL no hay mesa 3D. El aviso lo pinta el guardian que index.html
+  // instala antes de este modulo, para que el mensaje sea siempre el mismo.
+  console.error(err);
+  const falta_webgl = !document.createElement('canvas').getContext('webgl2');
+  window.__crash(
+    falta_webgl ? 'No se puede dibujar la mesa 3D' : 'El juego no pudo arrancar',
+    falta_webgl
+      ? 'Este navegador no tiene WebGL 2. Prueba con Chrome, Edge, Firefox o Safari actualizados, y comprueba que la aceleración por hardware esté activada.'
+      : 'Algo falló al preparar la partida.',
+    String((err && err.stack) || (err && err.message) || err));
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="avGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2A6"/>
+      <stop offset="50%" stop-color="#F5B027"/>
+      <stop offset="100%" stop-color="#9C5B08"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="118" fill="none" stroke="url(#avGold)" stroke-width="18"/>
+  <circle cx="128" cy="128" r="126" fill="none" stroke="#FFF9D6" stroke-width="3"/>
+  <circle cx="128" cy="128" r="109" fill="none" stroke="#6B3D04" stroke-width="3"/>
+</svg>

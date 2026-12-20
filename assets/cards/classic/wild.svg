@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 440" width="300" height="440">
+  <defs>
+    <linearGradient id="bg_wild" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2B303D"/><stop offset="50%" stop-color="#171A21"/><stop offset="100%" stop-color="#0D0F14"/>
+    </linearGradient>
+    <linearGradient id="glossSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.14"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="296" height="436" rx="28" ry="28" fill="#FFFFFF" stroke="#CFD6E0" stroke-width="3"/>
+  <rect x="16" y="16" width="268" height="408" rx="18" ry="18" fill="url(#bg_wild)"/>
+  <circle cx="150" cy="220" r="125" fill="#FFFFFF" opacity="0.10"/>
+  
+
+  <g transform="rotate(-26 150 220)">
+    <ellipse cx="154" cy="226" rx="86" ry="138" fill="#000000" opacity="0.32"/>
+    <ellipse cx="150" cy="220" rx="86" ry="138" fill="#FFFFFF" stroke="#111111" stroke-width="4"/>
+  </g>
+
+  <g transform="translate(5,7)" opacity="0.45">
+    
+      <g transform="translate(150,220) rotate(-26)">
+        <clipPath id="wildOvalClip">
+          <ellipse cx="0" cy="0" rx="72" ry="120"/>
+        </clipPath>
+        <g clip-path="url(#wildOvalClip)">
+          <rect x="-90" y="-140" width="90" height="140" fill="#E62325"/>
+          <rect x="0" y="-140" width="90" height="140" fill="#1B66D9"/>
+          <rect x="-90" y="0" width="90" height="140" fill="#27A844"/>
+          <rect x="0" y="0" width="90" height="140" fill="#F7C616"/>
+          <line x1="-90" y1="0" x2="90" y2="0" stroke="#111111" stroke-width="6"/>
+          <line x1="0" y1="-140" x2="0" y2="140" stroke="#111111" stroke-width="6"/>
+        </g>
+        <ellipse cx="0" cy="0" rx="72" ry="120" fill="none" stroke="#111111" stroke-width="6"/>
+      </g>
+    
+  </g>
+  <g>
+    
+      <g transform="translate(150,220) rotate(-26)">
+        <clipPath id="wildOvalClip">
+          <ellipse cx="0" cy="0" rx="72" ry="120"/>
+        </clipPath>
+        <g clip-path="url(#wildOvalClip)">
+          <rect x="-90" y="-140" width="90" height="140" fill="#E62325"/>
+          <rect x="0" y="-140" width="90" height="140" fill="#1B66D9"/>
+          <rect x="-90" y="0" width="90" height="140" fill="#27A844"/>
+          <rect x="0" y="0" width="90" height="140" fill="#F7C616"/>
+          <line x1="-90" y1="0" x2="90" y2="0" stroke="#111111" stroke-width="6"/>
+          <line x1="0" y1="-140" x2="0" y2="140" stroke="#111111" stroke-width="6"/>
+        </g>
+        <ellipse cx="0" cy="0" rx="72" ry="120" fill="none" stroke="#111111" stroke-width="6"/>
+      </g>
+    
+  </g>
+
+  <g>
+      <g transform="translate(48,56) rotate(-26)">
+        <clipPath id="wildCornerClip">
+          <ellipse cx="0" cy="0" rx="15" ry="23"/>
+        </clipPath>
+        <g clip-path="url(#wildCornerClip)">
+          <rect x="-20" y="-30" width="20" height="30" fill="#E62325"/>
+          <rect x="0" y="-30" width="20" height="30" fill="#1B66D9"/>
+          <rect x="-20" y="0" width="20" height="30" fill="#27A844"/>
+          <rect x="0" y="0" width="20" height="30" fill="#F7C616"/>
+        </g>
+        <ellipse cx="0" cy="0" rx="15" ry="23" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+      </g>
+    </g>
+  <g transform="rotate(180 150 220)">
+      <g transform="translate(48,56) rotate(-26)">
+        <clipPath id="wildCornerClip">
+          <ellipse cx="0" cy="0" rx="15" ry="23"/>
+        </clipPath>
+        <g clip-path="url(#wildCornerClip)">
+          <rect x="-20" y="-30" width="20" height="30" fill="#E62325"/>
+          <rect x="0" y="-30" width="20" height="30" fill="#1B66D9"/>
+          <rect x="-20" y="0" width="20" height="30" fill="#27A844"/>
+          <rect x="0" y="0" width="20" height="30" fill="#F7C616"/>
+        </g>
+        <ellipse cx="0" cy="0" rx="15" ry="23" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+      </g>
+    </g>
+
+  <rect x="16" y="16" width="268" height="408" rx="18" ry="18" fill="url(#glossSheen)" pointer-events="none"/>
+</svg>
