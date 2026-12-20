@@ -142,3 +142,9 @@ assets/             SVG originales e iconos de la aplicacion
 La logica (`card_data`, `rule_settings`, `deck_builder`, `game_state`,
 `rules_engine`, `bot_ai`, `game_session`, `rng`) no importa three.js ni toca el
 DOM: corre igual en el navegador, en Node y en el servidor.
+
+### Publicado
+
+El juego esta en <https://cartas-locas-3d.vercel.app/>. Ahi se juega contra
+bots, se instala como aplicacion y funciona sin conexion. La sala necesita
+ademas un servidor: su direccion se escribe una vez en el vestibulo.

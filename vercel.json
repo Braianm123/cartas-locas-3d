@@ -13,7 +13,7 @@
       ]
     },
     {
-      "source": "/(.*)\\.(svg|png|js|css)",
+      "source": "/(assets|src|vendor)/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }]
     }
   ]
