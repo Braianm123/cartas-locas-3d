@@ -225,3 +225,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
   overflow:auto;background:rgba(0,0,0,.45);border:1px solid rgba(147,166,206,.22);
   color:#C7D4EE;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;
   line-height:1.5;white-space:pre-wrap;word-break:break-word;user-select:text}
+
+/* Vestibulo: elegir donde vive la sala (aqui mismo o un servidor propio). */
+.lobby-modes { display: flex; gap: 8px; }
+.lobby-modes .btn { flex: 1; opacity: .55; }
+.lobby-modes .btn.on { opacity: 1; border-color: var(--gold); }

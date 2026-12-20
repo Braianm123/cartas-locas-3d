@@ -1,0 +1,16 @@
+{
+  "name": "cartas-locas-3d",
+  "version": "1.0.0",
+  "description": "Juego de cartas UNO en 3D para el navegador, con sala en línea y servidor propio.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "servidor": "node server/server.mjs --port=9080",
+    "pruebas": "node tests/run_tests.mjs && node tests/run_net_tests.mjs && node tests/run_server_tests.mjs",
+    "sw": "node tools/build_sw.mjs",
+    "iconos": "node tools/make_icons.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

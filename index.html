@@ -118,9 +118,14 @@
 <div id="lobby" class="screen hidden">
   <div class="panel">
     <h2>Sala online</h2>
-    <p class="hint" id="lobby-hint">Quien crea la sala lleva la partida y no puede cerrar la pestaña. Hace falta que todos tengan permiso de edición sobre esta página: con acceso de solo lectura el canal no deja enviar nada.</p>
+    <p class="hint" id="lobby-hint"></p>
 
     <div class="menu-col" id="lobby-entry" style="width:100%">
+      <div class="lobby-modes">
+        <button class="btn small" id="lobby-mode-claude">Aquí mismo</button>
+        <button class="btn small" id="lobby-mode-server">Mi servidor</button>
+      </div>
+      <input class="btn lobby-input mono hidden" id="lobby-server" placeholder="mi-servidor.com:9080" autocomplete="off">
       <input class="btn lobby-input" id="lobby-name" placeholder="Tu nombre" maxlength="14" autocomplete="off">
       <button class="btn primary" id="lobby-create">Crear sala</button>
       <div class="lobby-sep"><span>o únete a una</span></div>

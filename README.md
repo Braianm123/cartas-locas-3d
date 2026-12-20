@@ -16,8 +16,16 @@ funcionan con `file://`).
 ## Pruebas
 
 ```bash
-node tests/run_tests.mjs      # 61 pruebas de reglas + 3000 partidas de bots
-node tests/run_net_tests.mjs  # 14 pruebas del protocolo de sala online
+npm install          # solo hace falta para el servidor y sus pruebas
+npm run pruebas      # las tres tandas, una detras de otra
+```
+
+O por separado:
+
+```bash
+node tests/run_tests.mjs         # 61 pruebas de reglas + 3000 partidas de bots
+node tests/run_net_tests.mjs     # 14 pruebas del protocolo de sala en el navegador
+node tests/run_server_tests.mjs  # levanta el servidor y le conecta clientes de verdad
 ```
 
 Las 3000 partidas (1000 Clasico, 1000 No Mercy, 1000 con reglas aleatorias)
@@ -25,19 +33,46 @@ comprueban el invariante de cartas en cada paso.
 
 ## Sala online
 
-Dentro de un artefacto de Claude, el canal es la capacidad `room` y el anfitrion
-es la autoridad: ver `docs/decisions.md` (D-12). Todos los participantes
-necesitan permiso de edicion sobre la pagina.
+Hay dos sitios donde puede vivir una sala, y se elige en el vestibulo. El juego
+es el mismo; cambia quien manda.
 
-Para probar varios clientes en la misma maquina, abrir cada pestana con
-`?net=local` (usa `BroadcastChannel` en vez de la red).
+### Aqui mismo
 
-Tambien se incluye un servidor dedicado, por si se prefiere esa arquitectura:
+Dentro de un artefacto de Claude, sobre la capacidad `room`. No hay nada que
+instalar, y a cambio:
+
+- manda una pestana, asi que si quien abrio la sala la cierra, la partida acaba;
+- todos necesitan **permiso de edicion** sobre la pagina (con solo lectura el
+  canal no deja enviar nada);
+- las manos viajan cifradas una a una, porque el canal lo oye todo el mundo.
+
+Detalles en `docs/decisions.md` (D-12 y D-13). Para probar varios clientes en la
+misma maquina, abrir cada pestana con `?net=local`, que usa `BroadcastChannel`
+en vez de la red.
+
+### Mi servidor
+
+Un servidor propio con autoridad. Aguanta que se vaya cualquiera, incluido quien
+creo la sala: los asientos vacios los juegan bots y se puede volver en el minuto
+siguiente a una caida. Es la unica forma de jugar en linea fuera de Claude —
+desde GitHub Pages, por ejemplo.
 
 ```bash
-npm install ws
-node server/server.mjs --port=9080
+npm install
+npm run servidor          # node server/server.mjs --port=9080
 ```
+
+Luego, en el vestibulo, pulsar **Mi servidor** y escribir su direccion
+(`localhost:9080`, `mi-dominio.com:9080`…). El enlace de invitacion lleva ya el
+codigo y el servidor, asi que quien lo recibe no tiene que teclear nada.
+
+Si la pagina se sirve por `https`, el servidor tiene que estar tras `wss://`:
+un navegador en `https` no abre un socket sin cifrar. Lo normal es ponerlo
+detras de un nginx o un Caddy con certificado.
+
+**GitHub Pages no vale para alojar el servidor**: solo entrega archivos, no
+mantiene conexiones. El juego si se puede servir desde ahi; el servidor va
+aparte.
 
 ## Instalar
 

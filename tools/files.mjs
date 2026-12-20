@@ -6,7 +6,9 @@ import path from 'node:path';
 // Lo que no viaja al dispositivo: pruebas, utilidades, documentacion, el
 // servidor dedicado (se ejecuta aparte con Node) y los propios empaquetados.
 const SKIP_DIRS = new Set(['tools', 'tests', 'docs', 'server', 'packaging', 'dist', 'node_modules', '.git']);
-const SKIP_FILES = new Set(['README.md', 'sw.js']);
+// package.json y su candado son para levantar el servidor y correr las
+// pruebas: no pintan nada en la copia que se publica ni dentro del APK.
+const SKIP_FILES = new Set(['README.md', 'sw.js', 'package.json', 'package-lock.json']);
 const SKIP_EXT = new Set(['.md']);
 
 export function shipped_files(root) {

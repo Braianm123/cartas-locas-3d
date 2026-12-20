@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import { GameSession } from '../src/game_session.js';
 import { RuleSettings } from '../src/rule_settings.js';
 import { Phase } from '../src/game_state.js';
+import { public_state, redact, restore } from '../src/public_view.js';
 
 const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '--port=9080').split('=')[1]);
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -49,12 +50,33 @@ class Room {
 
   sync_lobby() { this.broadcast('rpc_sync_lobby', this.lobby_dict()); }
 
-  /** Cada evento lleva un seq_id incremental por sala. */
+  /**
+   * Cada tanda lleva un seq_id incremental por sala, para que el cliente note
+   * si se ha perdido algo y pida el estado entero.
+   *
+   * Lo que sale de aqui ya va censurado: `redact` aparta la semilla del mazo y
+   * la carta robada, y a cada asiento se le devuelve solo lo suyo. Como cada
+   * jugador tiene su propio socket, no hace falta cifrar nada: basta con no
+   * escribir en el cable lo que ese jugador no debe leer.
+   */
   push_events(events) {
     if (!events.length) return;
-    const batch = events.map((e) => ({ ...e, seq_id: ++this.seq }));
-    this.broadcast('rpc_sync_events', { events: batch });
-    for (let i = 0; i < this.seats.length; i++) this.send_private_hand(i);
+    const seq = ++this.seq;
+    const { pub, secrets } = redact(events);
+    const estado = public_state(this.session);
+    for (let i = 0; i < this.seats.length; i++) {
+      const s = this.seats[i];
+      if (!s || !s.connected || !s.peer) continue;
+      // Todo en un mismo aviso: los eventos que ese asiento puede ver, el
+      // estado que deja la jugada y su mano. Si fueran mensajes sueltos, el
+      // espejo pintaria una tanda con la mano de la tanda anterior.
+      send(s.peer, 'rpc_sync_events', {
+        seq_id: seq,
+        events: restore(pub, secrets[i] || []),
+        state: estado,
+        hand: this.session.state.hands[i].map((c) => c.to_dict()),
+      });
+    }
     if (this.session && (this.session.state.phase === Phase.ROUND_OVER
       || this.session.state.phase === Phase.GAME_OVER)) this.started = false;
   }
@@ -70,7 +92,14 @@ class Room {
   send_full_state(seat) {
     const s = this.seats[seat];
     if (!s || !s.peer || !this.session) return;
-    send(s.peer, 'rpc_sync_full_state', { seq_id: this.seq, state: this.session.state.to_public_dict(seat) });
+    send(s.peer, 'rpc_sync_full_state', {
+      seq_id: this.seq,
+      state: public_state(this.session),
+      hand: this.session.state.hands[seat].map((c) => c.to_dict()),
+      names: this.seats.map((x) => x.name),
+      rules: this.rules.to_dict(),
+      seat,
+    });
   }
 
   tick(dt) {
@@ -79,8 +108,9 @@ class Room {
     for (let i = 0; i < this.seats.length; i++) {
       const s = this.seats[i];
       if (!s) continue;
-      if (!s.connected && !s.is_bot) this.session.bot_seats[i] = true;
-      if (s.connected && !s.is_bot) this.session.bot_seats[i] = false;
+      // set_bot, y no bot_seats a pelo, para que el relevo sea inmediato
+      // aunque el asiento se vacie justo en su turno.
+      if (!s.is_bot) this.session.set_bot(i, !s.connected);
     }
     this.push_events(this.session.tick(dt));
   }
@@ -147,6 +177,10 @@ function handle(peer, method, p) {
       if (Date.now() - (room.seats[i].disconnect_at || 0) > RECONNECT_MS) return error(peer, 'expired', 'Se agoto el tiempo para volver.');
       room.seats[i].peer = peer;
       room.seats[i].connected = true;
+      // Se le recuerda en que asiento estaba. Quien vuelve no ha pasado por el
+      // vestibulo en esta conexion: sin esto, lo primero que recibe es la lista
+      // de la sala y montaria su espejo sin saber cual de las manos es la suya.
+      send(peer, 'rpc_room_token', { token: room.seats[i].token, code: room.code, seat: i });
       room.sync_lobby();
       room.send_full_state(i);
       room.send_private_hand(i);
@@ -168,12 +202,23 @@ function handle(peer, method, p) {
       return;
     case 'rpc_request_start': {
       if (seat !== room.host || room.started) return;
-      if (room.seats.length < 2) return error(peer, 'too_few', 'Hacen falta al menos 2 participantes.');
+      // Quien manda elige cuantos se sientan; los huecos los llenan bots, igual
+      // que en la sala del navegador.
+      const n = Math.max(2, Math.min(4, (p.player_count | 0) || room.seats.length));
+      if (room.seats.length < 1) return error(peer, 'too_few', 'Hacen falta al menos 2 participantes.');
+      const bot_names = ['Nina', 'Teo', 'Lia'];
+      while (room.seats.length < n) {
+        room.seats.push({
+          token: crypto.randomUUID(), peer: null, is_bot: true, connected: false,
+          name: bot_names[room.seats.length - 1] || `Bot ${room.seats.length}`,
+        });
+      }
+      room.seats.length = Math.max(n, room.seats.length);
       room.session = new GameSession({
         player_count: room.seats.length,
         rules: room.rules,
         names: room.seats.map((s) => s.name),
-        bot_seats: room.seats.map((s) => s.is_bot),
+        bot_seats: room.seats.map((s) => !!s.is_bot || !s.connected),
       });
       room.started = true;
       room.seq = 0;
@@ -181,6 +226,17 @@ function handle(peer, method, p) {
       room.push_events(room.session.start_round());
       return;
     }
+    case 'rpc_request_next_round': {
+      // La ronda siguiente la lanza quien manda, nadie mas.
+      if (seat !== room.host || !room.session) return;
+      const ev = room.session.next_round();
+      if (!ev.length) return;
+      room.started = true;
+      room.sync_lobby();
+      room.push_events(ev);
+      return;
+    }
+    case 'rpc_request_jump_in': return room.push_events(room.session?.jump_in(seat, String(p.card_id)) || []);
     case 'rpc_request_play_card': return room.push_events(room.session?.play_card(seat, String(p.card_id)) || []);
     case 'rpc_request_draw': return room.push_events(room.session?.draw(seat) || []);
     case 'rpc_request_pass': return room.push_events(room.session?.pass_turn(seat) || []);
@@ -193,6 +249,11 @@ function handle(peer, method, p) {
     case 'rpc_request_leave': {
       room.seats[seat].connected = false;
       room.seats[seat].peer = null;
+      // Hay que apuntar la hora tambien aqui. Si no, el cierre ordenado (que es
+      // el normal: el navegador avisa al cerrar la pestana) deja el asiento sin
+      // fecha, el socket se cierra despues con el peer ya a null, y al volver
+      // el servidor cree que la espera venia de 1970 y lo da por caducado.
+      room.seats[seat].disconnect_at = Date.now();
       room.sync_lobby();
       return;
     }

@@ -8,6 +8,7 @@ import { Table3D, preload_textures } from './table3d.js';
 import { Hud } from './hud.js';
 import { AudioManager } from './audio_manager.js';
 import { NetworkManager, parse_room_code, invite_url, MAX_SEATS } from './network_manager.js';
+import { ServerRoom, server_url, server_invite_url } from './server_room.js';
 import * as pwa from './pwa.js';
 
 const $ = (id) => document.getElementById(id);
@@ -101,6 +102,9 @@ class Game {
       this.audio.set_enabled(on);
       $('btn-sound').textContent = `Sonido: ${on ? 'activado' : 'apagado'}`;
     });
+    $('lobby-mode-claude').addEventListener('click', () => { this.audio.click(); this.net_mode('claude'); });
+    $('lobby-mode-server').addEventListener('click', () => { this.audio.click(); this.net_mode('servidor'); });
+    $('lobby-server').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.room_create(); });
     $('lobby-create').addEventListener('click', () => this.room_create());
     $('lobby-join').addEventListener('click', () => this.room_join());
     $('lobby-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.room_join(); });
@@ -117,6 +121,13 @@ class Game {
       });
     }
     const params = new URLSearchParams(location.search);
+    // Un enlace con ?servidor= trae ya elegido el sitio: quien invita decide.
+    const srv = params.get('servidor');
+    try {
+      $('lobby-server').value = srv || localStorage.getItem('uno3d_servidor') || '';
+      this.modo_red = srv ? 'servidor' : (localStorage.getItem('uno3d_modo_red') || 'claude');
+    } catch (e) { this.modo_red = srv ? 'servidor' : 'claude'; }
+    this.net_mode();
     const room = params.get('room');
     if (room) { $('lobby-code').value = room; this.show('lobby'); }
     // Accesos directos del icono instalado (manifest.webmanifest).
@@ -252,13 +263,53 @@ class Game {
     };
   }
 
+  /**
+   * Dos sitios donde puede vivir una sala, con la misma pinta para el jugador:
+   *
+   *   aqui mismo  el canal del artefacto de Claude. Cero instalacion, pero
+   *               manda una pestana y hace falta permiso de edicion.
+   *   mi servidor un servidor propio con server/server.mjs. Hay que levantarlo,
+   *               y a cambio la partida aguanta aunque se vaya quien la creo.
+   */
+  net_mode(modo) {
+    if (modo) {
+      this.modo_red = modo;
+      try { localStorage.setItem('uno3d_modo_red', modo); } catch (e) {}
+    }
+    const srv = this.modo_red === 'servidor';
+    $('lobby-mode-claude').classList.toggle('on', !srv);
+    $('lobby-mode-server').classList.toggle('on', srv);
+    $('lobby-server').classList.toggle('hidden', !srv);
+    $('lobby-hint').textContent = srv
+      ? 'La partida la lleva tu servidor: puede irse cualquiera, incluso quien abrió la sala, y los asientos vacíos los juegan bots. Levántalo con «node server/server.mjs --port=9080» y escribe aquí su dirección.'
+      : 'Quien crea la sala lleva la partida y no puede cerrar la pestaña. Hace falta que todos tengan permiso de edición sobre esta página: con acceso de solo lectura el canal no deja enviar nada.';
+    return this.modo_red;
+  }
+
+  /** La direccion del servidor se recuerda entre visitas: se teclea una vez. */
+  server_addr() {
+    const v = $('lobby-server').value.trim();
+    if (v) { try { localStorage.setItem('uno3d_servidor', v); } catch (e) {} }
+    return v;
+  }
+
+  new_room() {
+    if (this.modo_red !== 'servidor') return new NetworkManager(this.net_callbacks());
+    const addr = this.server_addr();
+    if (!addr) { this.lobby_say('Escribe la dirección de tu servidor.', 'bad'); return null; }
+    const net = new ServerRoom(this.net_callbacks());
+    net.set_server(addr);
+    return net;
+  }
+
   async room_create() {
     const name = this.lobby_name();
     if (!name) { this.lobby_say('Escribe tu nombre para que los demás te reconozcan.', 'bad'); return; }
     this.audio.click();
     this.leave_room();
     this.lobby_say('Abriendo la sala…');
-    const net = new NetworkManager(this.net_callbacks());
+    const net = this.new_room();
+    if (!net) return;
     this.online = net;
     if (!await net.create(name, this.rules)) { if (this.online === net) this.online = null; }
   }
@@ -271,13 +322,14 @@ class Game {
     this.audio.click();
     this.leave_room();
     this.lobby_say(`Buscando la sala ${code}…`);
-    const net = new NetworkManager(this.net_callbacks());
+    const net = this.new_room();
+    if (!net) return;
     this.online = net;
     if (!await net.join(code, name)) { if (this.online === net) this.online = null; }
   }
 
   room_start() {
-    if (!this.online || !this.online.is_host) return;
+    if (!this.online || !this.online.is_leader) return;
     const info = this.online.lobby_info();
     const humans = info.players.length;
     this.audio.click();
@@ -287,7 +339,11 @@ class Game {
 
   copy_invite() {
     if (!this.online || !this.online.code) return;
-    const url = invite_url(this.online.code);
+    // Con servidor propio el enlace lleva tambien a donde conectarse: sin eso,
+    // quien lo recibe entraria con el codigo correcto en el sitio equivocado.
+    const url = this.online.url
+      ? server_invite_url(this.online.code, this.online.url)
+      : invite_url(this.online.code);
     const done = () => this.lobby_say('Enlace copiado: pégalo donde quieras.', 'good');
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(done, () => this.show_invite_fallback(url));
@@ -315,9 +371,12 @@ class Game {
     $('lobby-room').classList.toggle('hidden', !joined);
     if (!joined) return;
     $('lobby-room-code').textContent = info.code;
-    $('lobby-start').style.display = info.is_host ? '' : 'none';
-    $('lobby-rules').style.display = info.is_host ? '' : 'none';
-    $('lobby-seats-row').style.display = info.is_host ? '' : 'none';
+    // `is_leader`, no `is_host`: con servidor propio manda el servidor, pero el
+    // vestibulo (reglas, sillas y la salida) sigue siendo de quien abrio la sala.
+    const manda = !!info.is_leader;
+    $('lobby-start').style.display = manda ? '' : 'none';
+    $('lobby-rules').style.display = manda ? '' : 'none';
+    $('lobby-seats-row').style.display = manda ? '' : 'none';
     const box = $('lobby-players');
     box.innerHTML = '';
     for (const p of info.players) {
@@ -325,10 +384,13 @@ class Game {
       row.className = 'lobby-player' + (p.bot ? ' bot' : (p.connected ? '' : ' off'));
       const tag = p.you ? 'tú' : (p.bot ? 'bot' : (p.connected ? '' : 'desconectado'));
       row.innerHTML = `<span class="dot"></span><span class="who"></span><span class="tag">${tag}</span>`;
-      row.querySelector('.who').textContent = `${p.seat === 0 ? '👑 ' : ''}${p.name}`;
+      // La corona sigue a quien manda: con servidor, si se va quien abrio la
+      // sala el mando pasa a otro y la lista tiene que contarlo.
+      const jefe = Number.isInteger(info.leader_seat) ? info.leader_seat : 0;
+      row.querySelector('.who').textContent = `${p.seat === jefe ? '👑 ' : ''}${p.name}`;
       box.appendChild(row);
     }
-    if (info.is_host) {
+    if (manda) {
       const humans = info.players.length;
       // Las sillas no pueden ser menos que las personas ya dentro.
       if (this.seat_choice < humans) this.seat_choice = Math.max(2, humans);
@@ -746,7 +808,8 @@ class Game {
       row.innerHTML = `<span>${s.names[i]}${st.eliminated[i] ? ' (eliminado)' : ''}</span><span>${v} pts</span>`;
       box.appendChild(row);
     }
-    const guest = !!(this.online && !this.online.is_host);
+    // Quien no manda en la sala no reparte la ronda siguiente: la pide.
+    const guest = !!(this.online && !this.online.is_leader);
     $('btn-next').style.display = final || guest ? 'none' : '';
     $('btn-again').style.display = final && !this.online ? '' : 'none';
     if (guest && !final) $('result-sub').textContent += ' Esperando a quien creó la sala.';

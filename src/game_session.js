@@ -32,6 +32,29 @@ export class GameSession {
   }
 
   is_bot(p) { return !!this.bot_seats[p]; }
+
+  /**
+   * Un asiento pasa a manos de un bot, o vuelve a las de una persona, con la
+   * partida ya empezada: ocurre cuando alguien se va o reaparece.
+   *
+   * Hay que rearmar el reloj en el acto si justo le tocaba a ese asiento. El
+   * rearme normal solo mira si ha cambiado el turno, asi que sin esto la mesa
+   * se quedaria esperando a quien ya no esta hasta agotar los 20 segundos del
+   * turno, que desde fuera se ve como que el juego se ha colgado.
+   *
+   * Devuelve si hubo cambio, para no repetir trabajo en cada latido.
+   */
+  set_bot(seat, value) {
+    const v = !!value;
+    if (seat < 0 || seat >= this.bot_seats.length) return false;
+    if (!!this.bot_seats[seat] === v) return false;
+    this.bot_seats[seat] = v;
+    if (this.actor === seat && !this.finished) {
+      if (v) { this.bot_delay = this.bot.think_delay(); this.timer = -1; }
+      else { this.timer = this.timer_total; this.bot_delay = -1; }
+    }
+    return true;
+  }
   get phase() { return this.state.phase; }
   get finished() { return this.state.phase === Phase.GAME_OVER; }
 

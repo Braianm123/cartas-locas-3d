@@ -218,3 +218,86 @@ Ademas, `webContentsDebuggingEnabled` se quito de `capacitor.config.json`: estab
 fijado a `false` y eso apagaba la inspeccion tambien en las compilaciones de
 depuracion. Sin esa linea, Capacitor hace lo correcto solo — el APK de
 depuracion se puede abrir desde `chrome://inspect` y el de publicacion no.
+
+## D-17 · La sala tambien funciona fuera de Claude
+
+Hasta aqui la sala en linea vivia sobre el canal `room` del artefacto de Claude.
+Eso tiene dos pegas que no se arreglan ajustando codigo: fuera del artefacto el
+canal no existe, asi que en GitHub Pages o en cualquier dominio propio el boton
+de sala no haria nada; y dentro del artefacto manda una pestana, de modo que si
+quien abrio la sala la cierra, la partida muere.
+
+Ahora hay dos caminos y el jugador elige en el vestibulo:
+
+- **Aqui mismo.** Lo de antes. Cero instalacion, y a cambio manda una pestana y
+  todos necesitan permiso de edicion sobre la pagina.
+- **Mi servidor.** `server/server.mjs`, que ya existia desde el Hito 5 y estaba
+  escrito pero sin cliente. Hay que levantarlo, y a cambio la partida aguanta
+  que se vaya cualquiera, incluido quien la creo.
+
+### Por que un servidor con autoridad y no un simple repetidor
+
+Lo facil habria sido un repetidor tonto que reparta mensajes, dejando el mando
+en una pestana. Se escribe en una tarde y no habria tocado nada del cliente.
+Pero eso solo mueve el problema de sitio: el repetidor sobrevive, la partida no.
+El servidor que ya estaba escrito guarda el mazo, reparte, cronometra y resuelve
+las jugadas, asi que la mesa es suya y no de nadie que pueda cerrar una ventana.
+
+Ademas se gana algo que el canal del artefacto no podia dar: como cada jugador
+tiene su propio cable, las manos no necesitan cifrarse una a una. Por el socket
+de cada cual solo viaja lo suyo. El cifrado ECDH sigue en su sitio para el modo
+«aqui mismo», donde el canal lo oye todo el mundo y hace falta de verdad.
+
+### Como encaja sin duplicar el juego
+
+`src/server_room.js` ofrece a `src/main.js` exactamente la misma superficie que
+`src/network_manager.js`, asi que el juego no sabe cual tiene delante. Las dos
+reutilizan el mismo espejo.
+
+Para no mantener dos versiones de «lo que un jugador puede ver», se saco a
+`src/public_view.js`: lo usan el anfitrion del navegador y el servidor. Si cada
+uno tuviera la suya, bastaria con que una creciera un campo para que el espejo
+del otro dejara de cuadrar, y eso no se nota hasta que alguien juega.
+
+Tambien hubo que separar dos ideas que antes eran una sola. `is_host` era a la
+vez «aplico las reglas» y «mando en el vestibulo». Con servidor son cosas
+distintas: manda el servidor, pero las reglas, las sillas y la salida siguen
+siendo de quien abrio la sala. Ahora eso es `is_leader`, y la corona de la lista
+lo sigue, de modo que si el creador se va, la corona cambia de sitio.
+
+### Tres fallos que salieron al probarlo
+
+1. **Volver tras una caida no funcionaba nunca.** El cierre ordenado — el
+   normal: el navegador avisa al cerrar la pestana — no apuntaba la hora de
+   salida. El socket se cerraba despues con el asiento ya desligado, asi que la
+   fecha quedaba sin poner y al volver el servidor creia que la espera venia de
+   1970 y lo daba por caducado.
+2. **Quien volvia no sabia en que asiento se sentaba.** Lo primero que recibe
+   es la lista de la sala, y montaba su espejo antes de que llegara el estado
+   con su numero de asiento: veia cuantas cartas tenia cada cual, pero ninguna
+   mano era la suya. El servidor le recuerda ahora el asiento al reconectar.
+3. **La mesa se quedaba parada 20 segundos si alguien se iba en su propio
+   turno.** El motor solo rearmaba el reloj al cambiar de turno, asi que un
+   asiento que pasaba a bot a mitad de turno seguia esperando a una persona que
+   ya no estaba hasta agotar el tiempo. Se arreglo en `GameSession.set_bot`,
+   que es de los dos mundos: el mismo paron existia en la sala del navegador.
+
+### Lo que se comprobo
+
+28 pruebas de servidor (`tests/run_server_tests.mjs`) levantan el servidor de
+verdad y le conectan clientes reales por WebSocket: privacidad de manos y mazo,
+que la semilla no viaja, que fuera de turno no pasa nada, que una carta
+inventada no cuela, que quien no manda no da la salida, que la sala se llena a
+los cuatro, que el asiento vacio lo juega un bot y que se puede volver tras una
+caida con la mano entera.
+
+Y con dos navegadores de verdad contra un servidor de verdad: reparto en las dos
+pantallas, manos ajenas anonimas, los dos espejos identicos tras 31 eventos, y
+la prueba que importa — se cierra la pestana de quien creo la sala y la partida
+no solo sigue, sino que termina y da ganador. Cero errores de consola.
+
+### Lo que sigue sin estar
+
+El servidor no se despliega solo. Hay que levantarlo en algun sitio que acepte
+conexiones permanentes: GitHub Pages no sirve, porque solo entrega archivos.
+Tampoco hay cuentas ni partidas guardadas: una sala vacia se borra al minuto.

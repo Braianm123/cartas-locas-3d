@@ -62,19 +62,28 @@
 - 1 de cada ~1000 partidas con reglas aleatorias llega al limite de 5000 turnos.
   No es un bloqueo: son combinaciones sin Piedad y sin robo forzado en las que los
   bots reciclan el mazo muchas veces. Queda registrado, como pide la seccion 13.
-- En la sala online, si quien la creo cierra la pestana con la partida empezada,
-  nadie puede continuarla: el estado privado se va con el. Los demas reciben el
-  aviso y vuelven al menu. En el vestibulo si hay herencia de sala.
-- La sala online necesita que todos tengan permiso de edicion sobre la pagina:
-  la capacidad `room` no deja emitir a un lector. Sin eso, el vestibulo lo dice.
+- En la sala «aqui mismo» (dentro de Claude), si quien la creo cierra la pestana
+  con la partida empezada, nadie puede continuarla: el estado privado se va con
+  el. Los demas reciben el aviso y vuelven al menu. En el vestibulo si hay
+  herencia de sala. Con «mi servidor» esto no pasa: ver D-17.
+- La sala «aqui mismo» necesita que todos tengan permiso de edicion sobre la
+  pagina: la capacidad `room` no deja emitir a un lector. Sin eso, el vestibulo
+  lo dice. Con «mi servidor» no hace falta ningun permiso.
+- El servidor no se despliega solo: hay que levantarlo en una maquina que acepte
+  conexiones permanentes. GitHub Pages sirve el juego, pero no el servidor.
+- El servidor no guarda nada entre arranques: las salas viven en memoria y una
+  sala vacia se borra al minuto.
 - El APK compila pero no se ha ejecutado en un movil de verdad: este contenedor
   no tiene KVM y no hay emulador. Detalle en D-15.
 
 ## Como probarlo
 ```
 cd uno3d
+npm install                     # ws, solo para el servidor
 node tests/run_tests.mjs        # 61 pruebas + 3000 partidas de bots
-node tests/run_net_tests.mjs    # 14 pruebas del protocolo de sala online
+node tests/run_net_tests.mjs    # 14 pruebas de la sala en el navegador
+node tests/run_server_tests.mjs # 28 pruebas contra el servidor de verdad
+node server/server.mjs --port=9080   # servidor dedicado, para jugar fuera de Claude
 node tools/build_sw.mjs        # regenera la cache sin conexion tras cambiar algo
 python3 -m http.server 8080     # o cualquier servidor estatico
 ```
