@@ -1,13 +1,26 @@
 // Servidor dedicado y autoritativo (Hito 5). Node + WebSocket, varias salas.
 // Arranque:  node server/server.mjs --port=9080
 // El mazo, la semilla y las manos ajenas NUNCA salen del servidor.
+//
+// Sirve ademas el juego por el mismo puerto, asi que basta con abrir
+// http://localhost:9080 para jugar: ni servidor estatico aparte ni direcciones
+// que no coincidan. Como la pagina y el socket comparten origen, poner esto
+// detras de un proxy con certificado deja los dos en https/wss de una vez.
+// Con --sin-web solo queda el socket, por si se prefiere servir la web aparte.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { GameSession } from '../src/game_session.js';
 import { RuleSettings } from '../src/rule_settings.js';
 import { Phase } from '../src/game_state.js';
 import { public_state, redact, restore } from '../src/public_view.js';
+import { shipped_files } from '../tools/files.mjs';
 
 const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '--port=9080').split('=')[1]);
+const SIN_WEB = process.argv.includes('--sin-web');
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const RECONNECT_MS = 60_000;
 const EMPTY_ROOM_MS = 60_000;
@@ -121,8 +134,49 @@ function send(peer, method, payload) {
 }
 function error(peer, code, message) { send(peer, 'rpc_sync_error', { code, message }); }
 
-const wss = new WebSocketServer({ port: PORT });
-console.log(`[servidor] escuchando en ws://0.0.0.0:${PORT}`);
+const TIPOS = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon',
+};
+
+/**
+ * Lo unico que se sirve es el juego, y la lista no se escribe aqui: sale de
+ * tools/files.mjs, la misma que arma el service worker y los empaquetados.
+ *
+ * Es una lista blanca a proposito, no un filtro de rutas raras. Comprobar que
+ * la ruta no se escapa de la carpeta tapa el `..` de toda la vida, pero deja
+ * servir cualquier cosa que haya dentro: .git entero, node_modules, un .env
+ * que alguien olvidara. Con lista blanca, lo que no es del juego no existe.
+ */
+const PERMITIDOS = new Set([...shipped_files(RAIZ).map((f) => f.split(path.sep).join('/')), 'sw.js']);
+
+function servir_web(req, res) {
+  let rel = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]);
+  if (rel.endsWith('/')) rel += 'index.html';
+  rel = rel.replace(/^\/+/, '');
+  if (!PERMITIDOS.has(rel)) { res.writeHead(404).end('No está'); return; }
+  const abs = path.join(RAIZ, rel);
+  fs.stat(abs, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404).end('No está'); return; }
+    res.writeHead(200, {
+      'content-type': TIPOS[path.extname(abs).toLowerCase()] || 'application/octet-stream',
+      'content-length': st.size,
+      'cache-control': 'no-cache',
+    });
+    fs.createReadStream(abs).pipe(res);
+  });
+}
+
+const http_srv = http.createServer(SIN_WEB
+  ? (req, res) => res.writeHead(404).end('Aquí solo hay sala; la web se sirve aparte.')
+  : servir_web);
+const wss = new WebSocketServer({ server: http_srv });
+http_srv.listen(PORT, () => {
+  console.log(`[servidor] escuchando en ws://0.0.0.0:${PORT}`);
+  if (!SIN_WEB) console.log(`[servidor] juego en http://localhost:${PORT}`);
+});
 
 wss.on('connection', (peer) => {
   peer.on('message', (raw) => {

@@ -59,16 +59,29 @@ desde GitHub Pages, por ejemplo.
 
 ```bash
 npm install
-npm run servidor          # node server/server.mjs --port=9080
+npm run servidor
 ```
 
-Luego, en el vestibulo, pulsar **Mi servidor** y escribir su direccion
-(`localhost:9080`, `mi-dominio.com:9080`…). El enlace de invitacion lleva ya el
-codigo y el servidor, asi que quien lo recibe no tiene que teclear nada.
+Y abrir **http://localhost:9080**. Nada mas: el servidor entrega tambien el
+juego por ese mismo puerto, asi que el vestibulo ya viene con «Mi servidor»
+elegido y su direccion puesta. El enlace de invitacion lleva el codigo y el
+servidor, de modo que quien lo recibe no teclea nada.
 
-Si la pagina se sirve por `https`, el servidor tiene que estar tras `wss://`:
-un navegador en `https` no abre un socket sin cifrar. Lo normal es ponerlo
-detras de un nginx o un Caddy con certificado.
+Para jugar entre varias casas hace falta que esa maquina tenga direccion
+publica. Si la pagina se sirve por `https`, el socket tiene que ser `wss://`:
+un navegador en `https` no abre un socket sin cifrar. Como la pagina y el
+socket comparten puerto, basta con poner un nginx o un Caddy con certificado
+delante y quedan los dos cubiertos de una vez.
+
+Solo se sirven los archivos del juego, segun la lista de `tools/files.mjs`.
+El resto del repositorio — `.git`, `node_modules`, el propio servidor — no
+existe para quien pida una URL.
+
+Con `--sin-web` queda solo el socket, por si se prefiere servir la web aparte:
+
+```bash
+node server/server.mjs --port=9080 --sin-web
+```
 
 **GitHub Pages no vale para alojar el servidor**: solo entrega archivos, no
 mantiene conexiones. El juego si se puede servir desde ahi; el servidor va

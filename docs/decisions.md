@@ -301,3 +301,23 @@ no solo sigue, sino que termina y da ganador. Cero errores de consola.
 El servidor no se despliega solo. Hay que levantarlo en algun sitio que acepte
 conexiones permanentes: GitHub Pages no sirve, porque solo entrega archivos.
 Tampoco hay cuentas ni partidas guardadas: una sala vacia se borra al minuto.
+
+### Anadido: el servidor sirve tambien el juego
+
+Al ir a probarlo en local salieron dos pasos donde deberia haber uno: levantar
+el servidor y, aparte, un servidor estatico para la pagina, con dos puertos que
+hay que cuadrar a mano. Ahora el mismo puerto entrega las dos cosas, asi que
+basta con abrir `http://localhost:9080`, y el vestibulo se rellena solo porque
+la direccion del servidor es la de la propia pagina.
+
+De paso resuelve el lio de los certificados: como pagina y socket comparten
+origen, un proxy con TLS delante deja `https` y `wss` cubiertos de una vez, en
+vez de tener que certificar dos sitios.
+
+Lo que se sirve es una lista blanca, la de `tools/files.mjs`, no «todo lo que
+no se escape de la carpeta». La diferencia importa: la primera version
+comprobaba el `..` de toda la vida y aun asi entregaba `/.git/config` con un
+200. Un `.git` publicado da la historia entera del proyecto y, si el remoto
+lleva token en la URL, tambien el token. Con lista blanca, lo que no es del
+juego simplemente no existe. Comprobado: `.git`, `node_modules`, `docs`,
+`package.json` y el propio `server/` devuelven 404.

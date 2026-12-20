@@ -123,10 +123,16 @@ class Game {
     const params = new URLSearchParams(location.search);
     // Un enlace con ?servidor= trae ya elegido el sitio: quien invita decide.
     const srv = params.get('servidor');
+    // Si la pagina la sirve el propio servidor del juego, su direccion ya la
+    // sabemos: es esta. Asi abrir http://localhost:9080 deja el vestibulo listo
+    // sin teclear nada. Dentro de Claude no aplica: alli el canal es el `room`.
+    const en_claude = !!(globalThis.claude && globalThis.claude.use);
+    const propio = !en_claude && /^https?:$/.test(location.protocol) ? location.host : '';
     try {
-      $('lobby-server').value = srv || localStorage.getItem('uno3d_servidor') || '';
-      this.modo_red = srv ? 'servidor' : (localStorage.getItem('uno3d_modo_red') || 'claude');
-    } catch (e) { this.modo_red = srv ? 'servidor' : 'claude'; }
+      $('lobby-server').value = srv || localStorage.getItem('uno3d_servidor') || propio;
+      this.modo_red = srv ? 'servidor'
+        : (localStorage.getItem('uno3d_modo_red') || (propio ? 'servidor' : 'claude'));
+    } catch (e) { this.modo_red = srv || propio ? 'servidor' : 'claude'; }
     this.net_mode();
     const room = params.get('room');
     if (room) { $('lobby-code').value = room; this.show('lobby'); }
