@@ -165,6 +165,13 @@ DOM: corre igual en el navegador, en Node y en el servidor.
 
 ### Publicado
 
-El juego esta en <https://cartas-locas-3d.vercel.app/>. Ahi se juega contra
-bots, se instala como aplicacion y funciona sin conexion. La sala necesita
-ademas un servidor: su direccion se escribe una vez en el vestibulo.
+| | |
+|---|---|
+| Juego | <https://cartas-locas-3d.vercel.app/> |
+| Sala  | `cartas-locas-sala.onrender.com` |
+
+Se abre el juego, se pulsa **Sala online**, se escribe esa direccion una vez (se
+queda guardada) y se crea la sala. El enlace de invitacion lleva ya el codigo y
+el servidor, asi que a quien lo reciba no le hace falta escribir nada.
+
+Contra bots se juega sin servidor ninguno, y tambien sin conexion.

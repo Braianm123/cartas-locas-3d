@@ -371,3 +371,19 @@ formulario de entrada. Con mas gente dentro llegan mas listas y se arreglaba
 solo, por eso no salio antes: las pruebas de dos navegadores lo tapaban. Pero
 el caso normal — abro sala, copio el enlace, lo mando — estaba roto. Se repinta
 tambien al recibir el asiento.
+
+### Comprobado en produccion
+
+Partida completa con la pagina servida desde Vercel y la sala en Render, por
+`wss://`, con dos navegadores:
+
+- sala creada en 1,1 s y codigo a la vista de quien la abrio;
+- reparto de 7 a cada uno en las dos pantallas;
+- en el cliente invitado, 14 cartas ajenas anonimas, mazo anonimo, semilla 0 y
+  la mano propia entera;
+- 35 eventos pintados en cada lado y los dos espejos identicos (mismo turno,
+  sentido, color, carta de arriba, cuentas y mazo);
+- cerrada la pestana de quien creo la sala, la partida siguio: de 37 a 79
+  eventos.
+
+Cero errores de consola en los dos navegadores.
