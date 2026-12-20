@@ -83,6 +83,18 @@ Con `--sin-web` queda solo el socket, por si se prefiere servir la web aparte:
 node server/server.mjs --port=9080 --sin-web
 ```
 
+### Publicar el juego (Vercel, Pages…)
+
+El juego es estatico, asi que vale cualquier alojamiento de archivos. Para
+Vercel ya esta puesto `vercel.json`: al importar el repositorio no hay que
+tocar ningun ajuste. Compila con `tools/build_sw.mjs` + `tools/build_dist.mjs`
+y publica `dist/`, que lleva solo el juego — ni `server/`, ni `docs/`, ni
+utilidades.
+
+Ahi se juega contra bots, con el juego instalable y sin conexion. Para la sala
+hace falta ademas un servidor, porque un alojamiento de archivos no mantiene
+conexiones: en el vestibulo se escribe su direccion una vez y queda guardada.
+
 **GitHub Pages no vale para alojar el servidor**: solo entrega archivos, no
 mantiene conexiones. El juego si se puede servir desde ahi; el servidor va
 aparte.

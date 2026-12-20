@@ -220,7 +220,7 @@ export async function open_room(code) {
   }
   const use = globalThis.claude && globalThis.claude.use;
   if (typeof use !== 'function') {
-    return { error: 'La sala en linea solo funciona con la página publicada en Claude. Abre el enlace del artefacto.' };
+    return { error: 'Aquí no hay canal de Claude: esta página no es el artefacto. Abre el enlace del artefacto, o usa «Mi servidor» con la dirección del tuyo.' };
   }
   let room = null;
   try { room = await globalThis.claude.use('room'); } catch (e) { room = null; }

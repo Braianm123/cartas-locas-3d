@@ -160,6 +160,17 @@ function servir_web(req, res) {
   const abs = path.join(RAIZ, rel);
   fs.stat(abs, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404).end('No está'); return; }
+    // La portada sale marcada: asi la pagina sabe que quien la sirve es un
+    // servidor con sala, y no un alojamiento de archivos como Vercel o Pages,
+    // donde la misma direccion no responderia a un socket.
+    if (rel === 'index.html') {
+      const html = fs.readFileSync(abs, 'utf8').replace('<meta charset="utf-8">',
+        '<meta charset="utf-8">\n<meta name="cartas-locas-servidor" content="1">');
+      const buf = Buffer.from(html, 'utf8');
+      res.writeHead(200, { 'content-type': TIPOS['.html'], 'content-length': buf.length, 'cache-control': 'no-cache' });
+      res.end(buf);
+      return;
+    }
     res.writeHead(200, {
       'content-type': TIPOS[path.extname(abs).toLowerCase()] || 'application/octet-stream',
       'content-length': st.size,

@@ -321,3 +321,28 @@ comprobaba el `..` de toda la vida y aun asi entregaba `/.git/config` con un
 lleva token en la URL, tambien el token. Con lista blanca, lo que no es del
 juego simplemente no existe. Comprobado: `.git`, `node_modules`, `docs`,
 `package.json` y el propio `server/` devuelven 404.
+
+### Anadido: publicar el juego y la sala por separado
+
+Vercel admite WebSockets desde octubre de 2026, asi que la primera idea fue
+poner las dos cosas alli. No encaja: cada conexion muere cuando la funcion
+agota su duracion maxima — 300 segundos en el plan gratuito — y el estado de
+las salas vive en la memoria de una instancia que no esta garantizado que sea
+la misma al volver. Un servidor con autoridad necesita justo lo contrario: un
+proceso que siga en pie y recuerde la partida.
+
+Asi que van separados. El juego es estatico y se publica donde sea (`vercel.json`
+deja el repositorio listo para importar sin tocar ajustes); la sala pide un
+proceso permanente en otro sitio.
+
+De paso salio un fallo propio. Para que abrir `http://localhost:9080` dejara el
+vestibulo listo, la pagina adivinaba la direccion del servidor mirando su propio
+origen. En un alojamiento de archivos eso proponia como servidor a quien solo
+sirve archivos: el vestibulo venia relleno con una direccion que nunca iba a
+responder. Ahora no se adivina: el servidor marca el `index.html` que entrega
+con `<meta name="cartas-locas-servidor">`, y sin esa marca la casilla sale vacia.
+
+Comprobado sirviendo `dist/` como archivos estaticos, que es lo que hara Vercel:
+el modo sale en «mi servidor» con la casilla vacia, «aqui mismo» explica que esa
+pagina no es el artefacto, la partida contra bots reparte 7/7/7 con las 108
+cartas en su sitio y el service worker se registra. Cero errores de consola.

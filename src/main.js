@@ -123,16 +123,24 @@ class Game {
     const params = new URLSearchParams(location.search);
     // Un enlace con ?servidor= trae ya elegido el sitio: quien invita decide.
     const srv = params.get('servidor');
-    // Si la pagina la sirve el propio servidor del juego, su direccion ya la
-    // sabemos: es esta. Asi abrir http://localhost:9080 deja el vestibulo listo
-    // sin teclear nada. Dentro de Claude no aplica: alli el canal es el `room`.
+    // Donde esta corriendo esto decide que se ofrece por defecto:
+    //
+    //   dentro de Claude      el canal `room` existe: «aqui mismo».
+    //   servido por el juego  la marca lo dice, y la direccion es esta misma.
+    //   en cualquier otro     Vercel, Pages, el APK, Electron: ahi no hay canal
+    //                         de Claude ni sala propia, asi que «mi servidor»
+    //                         con la casilla vacia, a la espera de una direccion.
+    //
+    // Antes esto se adivinaba por el protocolo de la pagina, y en un alojamiento
+    // de archivos acababa proponiendo como servidor a quien solo sirve archivos.
     const en_claude = !!(globalThis.claude && globalThis.claude.use);
-    const propio = !en_claude && /^https?:$/.test(location.protocol) ? location.host : '';
+    const con_sala = !!document.querySelector('meta[name="cartas-locas-servidor"]');
+    const propio = con_sala ? location.host : '';
     try {
       $('lobby-server').value = srv || localStorage.getItem('uno3d_servidor') || propio;
       this.modo_red = srv ? 'servidor'
-        : (localStorage.getItem('uno3d_modo_red') || (propio ? 'servidor' : 'claude'));
-    } catch (e) { this.modo_red = srv || propio ? 'servidor' : 'claude'; }
+        : (localStorage.getItem('uno3d_modo_red') || (en_claude ? 'claude' : 'servidor'));
+    } catch (e) { this.modo_red = en_claude && !srv ? 'claude' : 'servidor'; }
     this.net_mode();
     const room = params.get('room');
     if (room) { $('lobby-code').value = room; this.show('lobby'); }
