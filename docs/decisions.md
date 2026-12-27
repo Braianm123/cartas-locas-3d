@@ -387,3 +387,38 @@ Partida completa con la pagina servida desde Vercel y la sala en Render, por
   eventos.
 
 Cero errores de consola en los dos navegadores.
+
+## D-18 · Las cartas se arrastran, y la mesa responde al puntero
+
+El juego se pilotaba con un clic (raton) o un deslizamiento hacia arriba
+(tactil). Funcionaba, pero la carta no se movia hasta que ya estaba jugada: no
+habia forma de cambiar de idea a medio gesto, ni de ver que carta llevabas.
+
+Ahora la carta se coge y sigue al puntero, se endereza, se inclina hacia donde
+va y el descarte enciende un halo mientras la llevas. Se suelta sobre la mesa y
+se juega; se suelta en la mano y vuelve a su hueco.
+
+Lo que no se ha tocado: el clic y el deslizamiento siguen haciendo exactamente
+lo mismo que antes. Son tres caminos al mismo `cb.on_play`, que es el unico
+sitio desde el que se juega una carta, local o en linea. Por eso el arrastre no
+sabe nada de red: el embudo de intenciones de `main.js` ya decide si la jugada
+se resuelve aqui o se manda al servidor.
+
+**El transform en linea.** La primera version del arrastre no movia nada. La
+carta lleva su `transform` escrito en el atributo `style` (lo calcula
+`render_hand` para armar el abanico), y una regla de la hoja de estilos no
+puede ganarle por mucho que se afine el selector. La solucion no fue pelear con
+la especificidad sino dejar hueco: el `transform` en linea incluye ahora
+`var(--dx,0px)` y `var(--dy,0px)`, que valen cero mientras nadie arrastre. El
+mismo truco que ya usaba `--lift` para el realce del raton.
+
+**Parallax y sacudida.** La camara sigue al raton de lejos. Antes la sacudida
+escribia la posicion entera de la camara y al acabar volvia de golpe a casa, de
+modo que no habia donde encajar nada mas; ahora las dos cosas se suman sobre la
+posicion de reposo. En tactil no hay parallax: el dedo esta casi siempre sobre
+una carta y la mesa bailaria sin que nadie lo pida. Quien pide menos movimiento
+en su sistema (`prefers-reduced-motion`) tampoco lo lleva.
+
+**Onda expansiva.** Las cartas que castigan o cortan el turno sueltan un anillo
+que crece y se apaga desde el descarte. Cuesta un draw call y marca el sitio del
+golpe, que es algo que mas particulas no hacen: llenan el aire, no senalan.

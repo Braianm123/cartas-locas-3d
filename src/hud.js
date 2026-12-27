@@ -2,7 +2,8 @@
 import { CardData, COLOR_HEX, COLOR_LABELS } from './card_data.js';
 
 const $ = (id) => document.getElementById(id);
-const SWIPE_UP = 60;   // px para jugar deslizando
+const SWIPE_UP = 60;    // px para jugar deslizando de un tiron
+const DRAG_START = 14;  // px hacia arriba para que la carta empiece a seguir al dedo
 
 export class Hud {
   constructor(table, callbacks) {
@@ -174,7 +175,12 @@ export class Hud {
       el.style.setProperty('--rot', `${rot}deg`);
       el.style.left = `${left0 + i * step}px`;
       el.style.setProperty('--z', String(10 + i));
-      el.style.transform = 'translateY(calc(var(--ty) + var(--lift))) rotate(var(--rot)) scale(var(--sc))';
+      // El desplazamiento del arrastre entra aqui, en el mismo transform en
+      // linea: una regla de la hoja de estilos no puede ganarle, asi que la
+      // carta cogida no se movia ni un pixel. Con --dx/--dy a cero esto es
+      // exactamente lo de antes.
+      el.style.transform = 'translate(var(--dx,0px),calc(var(--ty) + var(--lift) + var(--dy,0px)))'
+        + ' rotate(var(--rot)) scale(var(--sc))';
       el.dataset.id = card.id;
       el.innerHTML = `<div class="glow"></div><img src="${card.get_texture_path()}" alt="${card.label}" draggable="false">`;
       this._bind_card(el, card);
@@ -193,30 +199,91 @@ export class Hud {
     this.last_slot = { x: left0 + total + cw / 2, y: window.innerHeight - 24 - ch / 2, cw, ch, h: ch };
   }
 
+  /**
+   * Las tres formas de jugar una carta, que conviven:
+   *
+   *   clic            con raton, como siempre.
+   *   toque y toque   en tactil: el primero selecciona, el segundo juega.
+   *   arrastrar       se coge la carta, sigue al dedo o al raton y se suelta
+   *                   sobre la mesa. Funciona igual con los dos.
+   *
+   * El tiron rapido hacia arriba sigue valiendo: es el mismo gesto de arrastrar,
+   * solo que corto, y mucha gente ya lo tenia cogido.
+   *
+   * El eje manda: si el gesto sale horizontal no es una jugada, porque la mano
+   * se recorre de lado cuando hay muchas cartas.
+   */
   _bind_card(el, card) {
-    let sx = 0, sy = 0, moved = false, pid = null;
+    let sx = 0, sy = 0, moved = false, pid = null, dragging = false;
+
+    let rot0 = '';
+    const soltar = () => {
+      dragging = false;
+      el.classList.remove('drag');
+      el.style.removeProperty('--dx');
+      el.style.removeProperty('--dy');
+      el.style.setProperty('--rot', rot0);   // vuelve al angulo que tenia en el abanico
+      this.cb.on_drag?.(null);
+    };
+
+    /** La mesa es todo lo que queda por encima de la banda de la mano. */
+    const sobre_la_mesa = (y) => y < this.hand_wrap.getBoundingClientRect().top + 8;
+
     el.addEventListener('pointerdown', (e) => {
-      pid = e.pointerId; sx = e.clientX; sy = e.clientY; moved = false;
+      pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+      moved = false; dragging = false;
       this.touch_mode = e.pointerType !== 'mouse';
-      el.setPointerCapture?.(e.pointerId);
+      // Si el puntero ya no existe (gestos raros, eventos sinteticos), capturarlo
+      // lanza. No es motivo para que se caiga el gesto entero.
+      try { el.setPointerCapture?.(e.pointerId); } catch (err) { /* da igual */ }
     });
+
     el.addEventListener('pointermove', (e) => {
       if (pid !== e.pointerId) return;
       const dx = e.clientX - sx, dy = e.clientY - sy;
-      // Eje dominante: si es horizontal es desplazamiento, no jugada.
-      if (Math.abs(dy) > Math.abs(dx) && dy < -SWIPE_UP && !moved) {
-        moved = true;
-        this.selected = null;
-        this.cb.on_play(card.id);
-      } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) moved = true;
+      if (!dragging && !moved) {
+        if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) { moved = true; return; }
+        if (dy < -DRAG_START && Math.abs(dy) > Math.abs(dx)) {
+          dragging = true;
+          this.selected = null;
+          this.refresh_selection();
+          rot0 = el.style.getPropertyValue('--rot');
+          el.classList.add('drag');
+        }
+      }
+      if (!dragging) return;
+      el.style.setProperty('--dx', `${dx}px`);
+      el.style.setProperty('--dy', `${dy}px`);
+      // Se endereza y se inclina hacia donde va: parece que pesa.
+      el.style.setProperty('--rot', `${Math.max(-14, Math.min(14, dx * 0.07))}deg`);
+      this.cb.on_drag?.({ x: e.clientX, y: e.clientY, over: sobre_la_mesa(e.clientY) });
+      e.preventDefault();
     });
+
     el.addEventListener('pointerup', (e) => {
-      if (pid !== e.pointerId || moved) { pid = null; return; }
+      if (pid !== e.pointerId) return;
       pid = null;
+      if (dragging) {
+        // Se juega si la carta se suelta sobre la mesa, o si el gesto hacia
+        // arriba fue largo aunque no llegara: en una pantalla alta la mesa
+        // queda lejos, y pedir que llegue convertiria un gesto de siempre en
+        // un viaje. Volver a bajar la carta la devuelve a su sitio.
+        const dy = e.clientY - sy;
+        soltar();
+        if (dy < -SWIPE_UP || sobre_la_mesa(e.clientY)) this.cb.on_play(card.id);
+        return;
+      }
+      if (moved) return;
       if (!this.touch_mode) { this.cb.on_play(card.id); return; }
       if (this.selected === card.id) { this.selected = null; this.cb.on_play(card.id); }
       else { this.selected = card.id; this.refresh_selection(); }
       e.stopPropagation();
+    });
+
+    el.addEventListener('pointercancel', (e) => {
+      if (pid !== e.pointerId) return;
+      pid = null;
+      if (dragging) soltar();
     });
   }
 

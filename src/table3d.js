@@ -9,6 +9,14 @@ const CARD_T = 0.0024;                 // grosor aparente de una carta en la pil
 const TABLE_R = 4.2;
 const DECK_POS = new THREE.Vector3(-1.05, 0.18, 0.1);
 const DISCARD_POS = new THREE.Vector3(0.95, 0.18, 0.1);
+
+// Cuanto sigue la camara al puntero. Son numeros pequenos a proposito: el
+// parallax tiene que notarse sin que nadie sepa decir que se movio algo.
+const PARALLAX_X = 0.62;
+const PARALLAX_Y = 0.30;
+const PARALLAX_Z = 0.22;
+const LOOK_X = 0.22;
+const LOOK_Y = 0.10;
 const MAX_DISCARD_SHOWN = 20;
 const MAX_OPP_CARDS = 10;
 // Las cartas de los rivales se ven de canto y en escorzo: a tamano completo
@@ -189,6 +197,15 @@ export class Table3D {
     this.ring_color = new THREE.Color(0xffffff);
     this.ring_target = new THREE.Color(0xffffff);
     this.deck_ready = false;
+    this.deck_hover = false;
+    this.deck_hover_v = 0;
+    // Parallax: la camara sigue de lejos al puntero. Da sensacion de volumen
+    // sin mover la mesa ni tocar el HUD, que es DOM y se queda donde esta.
+    this.look_at = new THREE.Vector3(0, 0.2, 0.4);
+    this.pointer = { x: 0, y: 0 };            // objetivo, -1..1
+    this.parallax = { x: 0, y: 0 };           // posicion actual, suavizada
+    this.parallax_on = true;
+    this._shock = null;
     this.clock = 0;
     this.seat_layout = SEAT_LAYOUTS[2];
     this.resize();
@@ -640,6 +657,79 @@ export class Table3D {
     this.burst(color_index, new THREE.Vector3(DISCARD_POS.x, 0.4, DISCARD_POS.z), count);
   }
 
+  /**
+   * Onda que sale del descarte cuando cae algo gordo. Es un anillo plano que
+   * crece y se apaga: cuesta un draw call y se nota mas que mas particulas,
+   * porque marca el sitio del golpe en vez de llenar el aire de puntos.
+   */
+  shockwave(color_index = 4, from = null) {
+    if (!this._shock) {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.92, 48),
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff, side: THREE.DoubleSide, transparent: true,
+          opacity: 0, depthWrite: false, toneMapped: false, fog: false,
+        }),
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.renderOrder = 6;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this._shock = { mesh, t: 0, dur: 0 };
+    }
+    const s = this._shock;
+    const p = from || DISCARD_POS;
+    s.mesh.position.set(p.x, this.table_top_y + 0.012, p.z);
+    s.mesh.material.color.set(COLOR_HEX[color_index] || '#F7C616');
+    s.mesh.scale.setScalar(0.45);
+    s.mesh.material.opacity = 0.85;
+    s.mesh.visible = true;
+    s.t = 0;
+    s.dur = 0.52;
+  }
+
+  _tick_shock(dt) {
+    const s = this._shock;
+    if (!s || !s.mesh.visible) return;
+    s.t += dt;
+    const k = Math.min(1, s.t / s.dur);
+    const e = 1 - Math.pow(1 - k, 3);                 // sale rapido y frena
+    s.mesh.scale.setScalar(0.45 + e * 3.1);
+    s.mesh.material.opacity = 0.85 * (1 - k);
+    if (k >= 1) s.mesh.visible = false;
+  }
+
+  /**
+   * Marca el descarte como destino mientras se arrastra una carta: un halo que
+   * late bajo la pila. Sin esto, arrastrar es adivinar donde hay que soltar.
+   */
+  set_drop_target(on) {
+    if (!this._drop) {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.98, 1.2, 56),
+        new THREE.MeshBasicMaterial({
+          color: 0xF7E3B0, side: THREE.DoubleSide, transparent: true,
+          opacity: 0, depthWrite: false, toneMapped: false, fog: false,
+        }),
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(DISCARD_POS.x, this.table_top_y + 0.008, DISCARD_POS.z);
+      mesh.renderOrder = 5;
+      this.scene.add(mesh);
+      this._drop = mesh;
+    }
+    this._drop_on = !!on;
+  }
+
+  _tick_drop(dt) {
+    const m = this._drop;
+    if (!m) return;
+    const want = this._drop_on ? 0.78 + Math.sin(this.clock * 6) * 0.2 : 0;
+    m.material.opacity += (want - m.material.opacity) * Math.min(1, dt * 12);
+    const sc = this._drop_on ? 1 + Math.sin(this.clock * 6) * 0.05 : 0.9;
+    m.scale.setScalar(m.scale.x + (sc - m.scale.x) * Math.min(1, dt * 12));
+  }
+
   get busy() { return this.anims.length > 0; }
 
   // ------------------------------------------------------------- bucle
@@ -647,6 +737,8 @@ export class Table3D {
     this.clock += dt;
     this._tick_flights(dt);
     this._tick_particles(dt);
+    this._tick_shock(dt);
+    this._tick_drop(dt);
     this._tick_ring(dt);
     this._tick_deck(dt);
     this._tick_discard(dt);
@@ -735,12 +827,21 @@ export class Table3D {
     this.color_glow.material.opacity = 0.5 + Math.sin(this.clock * 1.4) * 0.07;
   }
 
+  /** El raton esta encima del mazo: se levanta un poco y se enciende mas. */
+  set_deck_hover(on) { this.deck_hover = !!on && this.deck_ready; }
+
   _tick_deck(dt) {
     const want = this.deck_ready ? 1 : 0;
     this.deck_bob += (want - this.deck_bob) * Math.min(1, dt * 6);
     const bob = this.deck_bob * (0.5 + 0.5 * Math.sin(this.clock * 3.0));
-    this.deck_group.position.y = this.table_top_y + bob * 0.035;
-    this.deck_glow.material.opacity = this.deck_bob * (0.26 + 0.18 * Math.sin(this.clock * 3.0));
+    // El realce del raton se suma al vaiven: asi el mazo contesta al cursor
+    // sin dejar de respirar cuando toca robar.
+    const h = this.deck_hover ? 1 : 0;
+    this.deck_hover_v += (h - this.deck_hover_v) * Math.min(1, dt * 10);
+    this.deck_group.position.y = this.table_top_y + bob * 0.035 + this.deck_hover_v * 0.075;
+    this.deck_group.scale.setScalar(1 + this.deck_hover_v * 0.05);
+    this.deck_glow.material.opacity =
+      this.deck_bob * (0.26 + 0.18 * Math.sin(this.clock * 3.0)) + this.deck_hover_v * 0.3;
   }
 
   _tick_discard(dt) {
@@ -751,21 +852,49 @@ export class Table3D {
     } else if (this.discard_group.scale.x !== 1) this.discard_group.scale.set(1, 1, 1);
   }
 
+  /**
+   * Hacia donde mira la camara, en coordenadas de puntero (-1..1). Lo llama
+   * main.js al mover el raton; en tactil no se usa, porque alli el dedo esta
+   * casi siempre sobre una carta y la mesa bailaria sin motivo.
+   */
+  set_pointer(x, y) {
+    this.pointer.x = Math.max(-1, Math.min(1, x));
+    this.pointer.y = Math.max(-1, Math.min(1, y));
+  }
+
+  /** Para quien prefiere menos movimiento, o para medir sin ruido. */
+  set_parallax(on) {
+    this.parallax_on = !!on;
+    if (!on) this.pointer.x = this.pointer.y = 0;
+  }
+
   _tick_camera(dt) {
-    // Sacudida de camara (el HUD es DOM, no se mueve).
+    // Dos cosas mueven la camara y se suman: el parallax, que es lento y
+    // voluntario, y la sacudida, que es brusca y dura un suspiro. Antes la
+    // sacudida escribia la posicion entera y al acabar volvia de golpe a casa,
+    // asi que no habia donde encajar nada mas.
+    const px = this.parallax_on ? this.pointer.x : 0;
+    const py = this.parallax_on ? this.pointer.y : 0;
+    const k = 1 - Math.pow(0.0001, dt);          // suavizado independiente de fps
+    this.parallax.x += (px - this.parallax.x) * k;
+    this.parallax.y += (py - this.parallax.y) * k;
+
+    let x = this.camera_home.x + this.parallax.x * PARALLAX_X;
+    let y = this.camera_home.y - this.parallax.y * PARALLAX_Y;
+    let z = this.camera_home.z - Math.abs(this.parallax.x) * PARALLAX_Z;
+
     if (this.shake_t > 0) {
       this.shake_t -= dt;
       const f = Math.max(0, this.shake_t / this.shake_total);
-      this.camera.position.set(
-        this.camera_home.x + (Math.random() - 0.5) * this.shake_mag * f * 2,
-        this.camera_home.y + (Math.random() - 0.5) * this.shake_mag * f * 2,
-        this.camera_home.z + (Math.random() - 0.5) * this.shake_mag * f,
-      );
-      this.camera.lookAt(0, 0.2, 0.4);
-    } else if (!this.camera.position.equals(this.camera_home)) {
-      this.camera.position.copy(this.camera_home);
-      this.camera.lookAt(0, 0.2, 0.4);
+      x += (Math.random() - 0.5) * this.shake_mag * f * 2;
+      y += (Math.random() - 0.5) * this.shake_mag * f * 2;
+      z += (Math.random() - 0.5) * this.shake_mag * f;
     }
+
+    this.camera.position.set(x, y, z);
+    // La mirada acompana un poco al puntero: sin esto el giro se nota plano.
+    this.look_at.set(this.parallax.x * LOOK_X, 0.2 - this.parallax.y * LOOK_Y, 0.4);
+    this.camera.lookAt(this.look_at);
   }
 }
 

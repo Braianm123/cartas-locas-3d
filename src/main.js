@@ -31,6 +31,7 @@ class Game {
 
     this.hud = new Hud(this.table, {
       on_play: (id) => this.try_play(id),
+      on_drag: (d) => this.on_drag(d),
       on_uno: () => this.press_uno(),
       on_pass: () => this.order('pass', {}, () => this.session.pass_turn(this.me)),
       on_color: (c) => this.pick_color(c),
@@ -45,6 +46,13 @@ class Game {
     this.bind_ui();
     this.build_rule_selector();
     window.addEventListener('resize', () => { this.table.resize(); this.hud.layout_avatars(); this.sync_hud(); });
+    window.addEventListener('pointermove', (e) => this.on_pointer(e), { passive: true });
+    // Fuera de la ventana la camara vuelve al centro: si no, se queda torcida.
+    window.addEventListener('pointerleave', () => this.table.set_pointer(0, 0));
+    // Quien pide menos movimiento en su sistema no lleva parallax.
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.table.set_parallax(!quieto.matches);
+    quieto.addEventListener?.('change', (ev) => this.table.set_parallax(!ev.matches));
     $('canvas').addEventListener('pointerdown', (e) => this.on_canvas(e));
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
     // Al cerrar la pestana se avisa: asi la silla pasa a un bot al momento y
@@ -485,6 +493,34 @@ class Game {
     return true;
   }
 
+  /**
+   * Mientras una carta va en la mano del jugador: se enciende el halo del
+   * descarte y el cuerpo deja de interpretar el gesto como desplazamiento.
+   * `d` es null cuando se suelta.
+   */
+  on_drag(d) {
+    document.body.classList.toggle('dragging', !!d);
+    this.table.set_drop_target(!!d && d.over);
+    const hint = $('drop-hint');
+    if (hint) hint.classList.toggle('on', !!d && !d.over);
+  }
+
+  /**
+   * La camara sigue al raton de lejos. Solo con raton: en tactil el dedo esta
+   * casi siempre sobre una carta y la mesa bailaria sin que nadie lo pida.
+   */
+  on_pointer(e) {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    this.table.set_pointer(
+      (e.clientX / window.innerWidth) * 2 - 1,
+      (e.clientY / window.innerHeight) * 2 - 1,
+    );
+    const r = this.table.canvas.getBoundingClientRect();
+    const sobre = this.table.deck_hit(e.clientX - r.left, e.clientY - r.top);
+    this.table.set_deck_hover(sobre);
+    this.table.canvas.style.cursor = sobre && this.table.deck_ready ? 'pointer' : '';
+  }
+
   try_play(card_id) {
     if (!this.session) return;
     const st = this.session.state;
@@ -612,6 +648,13 @@ class Game {
         this.audio.card_hit();
         const card = CardData.from_dict(e.card);
         if (card.draw_value >= 4) { this.table.shake(0.18, 0.25); this.audio.explosion(); }
+        // Marca el sitio del golpe. Las cartas de castigo y las que cortan el
+        // turno tienen que sentirse distintas de un numero cualquiera.
+        const CORTA = [CardType.SKIP, CardType.REVERSE, CardType.SKIP_EVERYONE,
+          CardType.DISCARD_ALL, CardType.WILD_COLOR_ROULETTE];
+        if (card.is_draw || CORTA.includes(card.type)) {
+          this.table.shockwave(card.is_wild ? st.active_color : card.color);
+        }
         await this.table.animate_play(
           e.card,
           local ? this.hud.card_screen(e.card.id) : null,

@@ -230,3 +230,19 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 .lobby-modes { display: flex; gap: 8px; }
 .lobby-modes .btn { flex: 1; opacity: .55; }
 .lobby-modes .btn.on { opacity: 1; border-color: var(--gold); }
+
+/* ---------------------------------------------------------------- arrastre */
+/* La carta cogida sigue al puntero sin transicion: con ella iria por detras
+   del dedo y se notaria blanda. El giro va aparte, para que se incline hacia
+   donde va en vez de quedarse con el angulo que tenia en el abanico. */
+.pcard.drag{transition:none;z-index:70;cursor:grabbing;--lift:0px;--sc:1.18}
+.pcard.drag img{box-shadow:0 26px 40px rgba(0,0,0,.6)}
+.pcard.drag .glow{opacity:1}
+/* Mientras se arrastra, la mesa no debe secuestrar el gesto ni seleccionar texto. */
+body.dragging{touch-action:none;user-select:none;-webkit-user-select:none}
+/* Pista de donde soltar: aparece sola la primera vez que toca jugar. */
+#drop-hint{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);
+  padding:10px 18px;border-radius:999px;background:rgba(18,26,46,.82);
+  border:1px solid rgba(247,227,176,.34);color:#F2F6FF;font-size:14px;
+  letter-spacing:.2px;pointer-events:none;opacity:0;transition:opacity .25s;z-index:40}
+#drop-hint.on{opacity:1}
