@@ -1,0 +1,21 @@
+{
+  "name": "cartas-locas-3d-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Empaquetado Android de Cartas Locas 3D con Capacitor",
+  "scripts": {
+    "web": "cd ../.. && SIN_SW=1 node tools/build_dist.mjs packaging/android/www",
+    "nativo": "cap add android && node ajustes_nativos.mjs && cd ../.. && node tools/make_android_res.mjs",
+    "sync": "npm run web && cap sync android && node ajustes_nativos.mjs",
+    "apk": "npm run sync && cd android && ./gradlew assembleDebug",
+    "apk:release": "npm run sync && cd android && ./gradlew assembleRelease",
+    "abrir": "cap open android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  }
+}

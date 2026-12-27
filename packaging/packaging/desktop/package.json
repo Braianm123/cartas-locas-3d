@@ -1,0 +1,42 @@
+{
+  "name": "cartas-locas-3d",
+  "productName": "Cartas Locas 3D",
+  "version": "1.0.0",
+  "description": "Juego de cartas 3D en español, inspirado en UNO clásico y UNO Show 'Em No Mercy",
+  "author": "Cartas Locas 3D",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "web": "cd ../.. && SIN_SW=1 node tools/build_dist.mjs packaging/desktop/app",
+    "start": "npm run web && electron .",
+    "dist": "npm run web && electron-builder --publish never",
+    "dist:linux": "npm run web && electron-builder --linux --publish never",
+    "dist:win": "npm run web && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.cartaslocas.juego3d",
+    "productName": "Cartas Locas 3D",
+    "directories": { "output": "salida" },
+    "files": ["main.cjs", "app/**/*"],
+    "linux": {
+      "target": ["AppImage", "tar.gz"],
+      "category": "Game",
+      "icon": "iconos"
+    },
+    "win": {
+      "target": ["nsis", "portable"],
+      "icon": "iconos/icon-512.png"
+    },
+    "mac": {
+      "target": ["dmg", "zip"],
+      "category": "public.app-category.card-games",
+      "icon": "iconos/icon-512.png"
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}
