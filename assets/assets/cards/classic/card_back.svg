@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 440" width="300" height="440">
+  <defs>
+    <radialGradient id="redOvalGrad" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FF4749"/>
+      <stop offset="65%" stop-color="#E62325"/>
+      <stop offset="100%" stop-color="#9E0E10"/>
+    </radialGradient>
+    <linearGradient id="unoTextGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF078"/>
+      <stop offset="50%" stop-color="#FFD014"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="296" height="436" rx="28" ry="28" fill="#FFFFFF" stroke="#CFD6E0" stroke-width="3"/>
+  <rect x="16" y="16" width="268" height="408" rx="18" ry="18" fill="#15171E"/>
+  <g transform="rotate(-26 150 220)">
+    <ellipse cx="150" cy="220" rx="92" ry="146" fill="url(#redOvalGrad)" stroke="#FFFFFF" stroke-width="5"/>
+  </g>
+  <g transform="rotate(-22 150 220) translate(6,8)" opacity="0.65">
+    <g transform="translate(150,220) scale(0.72)"><g transform="translate(-138.0,-70)" fill="#000000" stroke="#000000" stroke-width="14" stroke-linejoin="round"><path d="M 12,12 L 40,12 L 40,82 C 40,96 44,104 52,104 C 60,104 64,96 64,82 L 64,12 L 92,12 L 92,82 C 92,114 76,132 52,132 C 28,132 12,114 12,82 Z"/></g><g transform="translate(-50.0,-70)" fill="#000000" stroke="#000000" stroke-width="14" stroke-linejoin="round"><path d="M 10,12 L 36,12 L 66,76 L 66,12 L 92,12 L 92,128 L 68,128 L 36,62 L 36,128 L 10,128 Z"/></g><g transform="translate(38.0,-70)" fill="#000000" stroke="#000000" stroke-width="14" stroke-linejoin="round"><path d="M 50,10 C 78,10 94,32 94,70 C 94,108 78,130 50,130 C 22,130 6,108 6,70 C 6,32 22,10 50,10 Z M 50,36 C 38,36 33,48 33,70 C 33,92 38,104 50,104 C 62,104 67,92 67,70 C 67,48 62,36 50,36 Z" fill-rule="evenodd"/></g></g>
+  </g>
+  <g transform="rotate(-22 150 220)">
+    <g transform="translate(150,220) scale(0.72)"><g transform="translate(-138.0,-70)" fill="url(#unoTextGrad)" stroke="#111111" stroke-width="14" stroke-linejoin="round"><path d="M 12,12 L 40,12 L 40,82 C 40,96 44,104 52,104 C 60,104 64,96 64,82 L 64,12 L 92,12 L 92,82 C 92,114 76,132 52,132 C 28,132 12,114 12,82 Z"/></g><g transform="translate(-50.0,-70)" fill="url(#unoTextGrad)" stroke="#111111" stroke-width="14" stroke-linejoin="round"><path d="M 10,12 L 36,12 L 66,76 L 66,12 L 92,12 L 92,128 L 68,128 L 36,62 L 36,128 L 10,128 Z"/></g><g transform="translate(38.0,-70)" fill="url(#unoTextGrad)" stroke="#111111" stroke-width="14" stroke-linejoin="round"><path d="M 50,10 C 78,10 94,32 94,70 C 94,108 78,130 50,130 C 22,130 6,108 6,70 C 6,32 22,10 50,10 Z M 50,36 C 38,36 33,48 33,70 C 33,92 38,104 50,104 C 62,104 67,92 67,70 C 67,48 62,36 50,36 Z" fill-rule="evenodd"/></g></g>
+  </g>
+</svg>
