@@ -422,3 +422,42 @@ en su sistema (`prefers-reduced-motion`) tampoco lo lleva.
 **Onda expansiva.** Las cartas que castigan o cortan el turno sueltan un anillo
 que crece y se apaga desde el descarte. Cuesta un draw call y marca el sitio del
 golpe, que es algo que mas particulas no hacen: llenan el aire, no senalan.
+
+## D-19 · Identidad planetaria: la vista se tira entera y se rehace
+
+El encargo fue claro: copiar el estilo grafico de un juego de referencia entero
+(fondo, luz, brillo, animaciones de carta, rivales, entorno 3D y su selector de
+escenarios) y conservar del nuestro solo cuatro cosas: la cantidad de jugadores,
+las reglas, el multijugador y la forma de crear salas.
+
+**Se borro `table3d.js` en vez de adaptarlo.** Eran 1295 lineas construidas
+alrededor de una mesa plana vista desde arriba. La referencia juega sobre la
+curva de un planeta de radio 12 cuyo centro esta bajo el tablero: cartas y
+adornos se colocan por angulo sobre la esfera, no por coordenada en un plano. No
+hay forma honesta de pasar de lo uno a lo otro editando; habria quedado una capa
+de parches sobre una geometria que ya no servia. La logica (`rules_engine`,
+`game_state`, `game_session`, `network_manager`, `server_room`, `secret_hand`)
+no se toco ni una linea, y es la prueba de que valio la pena separarla en su
+momento: 103 pruebas siguen pasando sin enterarse de que el juego cambio de
+aspecto.
+
+**La mano paso de DOM a 3D, y con ella se fue el arrastre de D-18.** En la
+referencia el abanico son cartas de verdad, con grosor y bordes redondeados
+(`ExtrudeGeometry`), que se levantan al pasar por encima. Se seleccionan con un
+rayo desde la camara, no con eventos de raton sobre elementos. El arrastre que
+describe D-18 ya no existe: se toca la carta y se juega. Lo que si se conservo
+es su conclusion de fondo, que el gesto no sepa nada de red.
+
+**Dos cosas que la referencia no resuelve y aqui si.** Llama a `addCloudTo` sin
+definirla nunca, asi que sus nubes caian siempre al `catch`; aqui se
+reconstruyo con cinco esferas de sombreado plano. Y su camara es fija, pensada
+para una pantalla apaisada: en vertical los abanicos de los rivales se salian
+por los lados. En vez de elegir un numero a ojo, `resize()` calcula a que
+distancia hay que ponerse para que quepan los 6,3 de mundo que ocupan, y la mano
+se aleja con la camara para quedarse siempre en el mismo sitio de la pantalla.
+
+**El realce se perdia al redibujar.** Mientras el raton esta quieto sobre una
+carta, un bot juega y `sync_hand` rehace los objetos de la mano. La carta
+levantada era una malla ya desechada, y la nueva nacia en su sitio de reposo:
+desde fuera parecia que el realce no funcionaba. `sync_hand` termina ahora
+volviendo a preguntar que hay bajo el puntero, que no se ha movido.

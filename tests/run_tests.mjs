@@ -78,9 +78,9 @@ test('todas las rutas de textura existen', () => {
   for (const c of all) { const f = path.join(root, c.get_texture_path()); if (!fs.existsSync(f)) missing.add(c.get_texture_path()); }
   const back = path.join(root, CardData.back_texture_path());
   if (!fs.existsSync(back)) missing.add(CardData.back_texture_path());
-  for (const extra of ['assets/environment/table_surface_albedo.svg', 'assets/environment/turn_ring_arrows.svg',
-    'assets/ui/card_glow_border.svg', 'assets/ui/turn_banner.svg', 'assets/ui/avatar_frame.svg',
-    'assets/ui/uno_button.svg', 'assets/ui/color_wheel_selector.svg']) {
+  // La vista 3D pinta su mundo a canvas, asi que de los SVG solo quedan los que
+  // se ven en el menu y los iconos de la aplicacion.
+  for (const extra of ['assets/icons/icon-512.png', 'assets/icons/icon-192.png']) {
     if (!fs.existsSync(path.join(root, extra))) missing.add(extra);
   }
   ok(missing.size === 0, `faltan assets: ${[...missing].join(', ')}`);

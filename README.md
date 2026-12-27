@@ -1,7 +1,9 @@
 # Cartas Locas 3D
 
 Juego de cartas 3D en navegador basado en UNO Clasico y UNO Show 'Em No Mercy.
-Motor: **Three.js** (WebGL 2). Interfaz en espanol. Sin dependencias en tiempo de
+Se juega sobre la curva de un planeta, o dentro de una sala, a elegir entre 16
+escenarios que se cambian en mitad de la partida sin perderla. Motor:
+**Three.js** (WebGL 2). Interfaz en espanol. Sin dependencias en tiempo de
 ejecucion: `three` va incluido en `vendor/`.
 
 ## Jugar
@@ -144,8 +146,10 @@ src/
   rules_engine.js   validacion de intenciones -> eventos
   bot_ai.js         bots
   game_session.js   partida completa: estado + reglas + temporizadores + bots
-  table3d.js        vista 3D
-  hud.js            HUD 2D
+  world3d.js        la escena entera: planeta, escenario, cartas y camara
+  scenarios.js      los 16 escenarios y sus texturas de cielo y suelo
+  card_tex.js       caras y reversos de carta pintados a canvas
+  hud.js            lo que va encima en 2D: avatares, avisos y paneles
   main.js           pantallas y bucle
   net_room.js       transporte de la sala (capacidad `room` o BroadcastChannel)
   secret_hand.js    manos privadas: ECDH P-256 + AES-GCM
@@ -156,7 +160,7 @@ tools/              generadores: sw.js, dist/, iconos
 packaging/          Android (Capacitor) y escritorio (Electron)
 tests/              pruebas
 docs/               progress.md y decisions.md
-assets/             SVG originales e iconos de la aplicacion
+assets/             cartas en SVG para el menu e iconos de la aplicacion
 ```
 
 La logica (`card_data`, `rule_settings`, `deck_builder`, `game_state`,

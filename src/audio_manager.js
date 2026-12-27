@@ -53,4 +53,10 @@ export class AudioManager {
   victory() { [523, 659, 784, 1047].forEach((f, i) => this._tone({ freq: f, dur: 0.3, type: 'triangle', gain: 0.32, delay: i * 0.13 })); }
   eliminated() { this._tone({ freq: 420, dur: 0.5, type: 'sawtooth', gain: 0.32, slide: -340 }); }
   click() { this._tone({ freq: 760, dur: 0.05, type: 'square', gain: 0.18 }); }
+  // Cambio de escenario: cinco notas que suben, como un telon que se abre.
+  scenario() {
+    [440, 554, 659, 880, 1108].forEach((f, i) => this._tone({
+      freq: f, dur: 0.18, type: 'sine', gain: 0.22, slide: f * 0.04, delay: i * 0.048,
+    }));
+  }
 }

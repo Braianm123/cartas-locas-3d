@@ -1,10 +1,11 @@
 // Punto de entrada: pantallas, bucle de juego y traduccion de eventos a vista.
 import { GAME_TITLE, GAME_SUBTITLE } from './config.js';
-import { CardData, CardColor, CardType, COLOR_HEX, COLOR_LABELS } from './card_data.js';
+import { CardData, CardColor, CardType, COLOR_LABELS } from './card_data.js';
+import { SCENARIOS, DEFAULT_SCENARIO, get_scenario } from './scenarios.js';
 import { RuleSettings, DeckType, RULE_LABELS, PRESET_NO_MERCY, PRESET_CLASSIC } from './rule_settings.js';
 import { GameSession, TURN_SECONDS, CHOICE_SECONDS } from './game_session.js';
 import { Phase } from './game_state.js';
-import { Table3D, preload_textures } from './table3d.js';
+import { World3D } from './world3d.js';
 import { Hud } from './hud.js';
 import { AudioManager } from './audio_manager.js';
 import { NetworkManager, parse_room_code, invite_url, MAX_SEATS } from './network_manager.js';
@@ -16,7 +17,7 @@ const LOCAL = 0;            // asiento por defecto en partida local
 
 class Game {
   constructor() {
-    this.table = new Table3D($('canvas'));
+    this.world = new World3D($('webgl-container'));
     this.audio = new AudioManager();
     this.rules = RuleSettings.classic();
     this.session = null;
@@ -26,12 +27,11 @@ class Game {
     this.me = LOCAL;          // asiento del jugador en la mesa (0 en local)
     this.online = null;       // NetworkManager cuando la partida es en linea
     this.rules_from = 'bots'; // de donde se abrio la pantalla de reglas
+    this.scenario = DEFAULT_SCENARIO;
     this.seat_choice = 0;     // sillas elegidas por el anfitrion (0 = automatico)
     this.last_t = performance.now();
 
-    this.hud = new Hud(this.table, {
-      on_play: (id) => this.try_play(id),
-      on_drag: (d) => this.on_drag(d),
+    this.hud = new Hud(this.world, {
       on_uno: () => this.press_uno(),
       on_pass: () => this.order('pass', {}, () => this.session.pass_turn(this.me)),
       on_color: (c) => this.pick_color(c),
@@ -45,21 +45,28 @@ class Game {
 
     this.bind_ui();
     this.build_rule_selector();
-    window.addEventListener('resize', () => { this.table.resize(); this.hud.layout_avatars(); this.sync_hud(); });
+    window.addEventListener('resize', () => { this.world.resize(); this.hud.layout_avatars(); this.sync_hud(); });
+    this.bind_panels();
+    // El escenario elegido la ultima vez, si el navegador lo recuerda.
+    let guardado = DEFAULT_SCENARIO;
+    try { guardado = localStorage.getItem('uno3d_escenario') || DEFAULT_SCENARIO; } catch (err) { /* sin memoria */ }
+    this.scenario = get_scenario(guardado).id;
+    this.world.set_scenario(this.scenario);
+    this.world_filter = 'all';
+    this.render_worlds();
     window.addEventListener('pointermove', (e) => this.on_pointer(e), { passive: true });
     // Fuera de la ventana la camara vuelve al centro: si no, se queda torcida.
-    window.addEventListener('pointerleave', () => this.table.set_pointer(0, 0));
+    window.addEventListener('pointerleave', () => this.world.set_pointer(0, 0));
     // Quien pide menos movimiento en su sistema no lleva parallax.
     const quieto = window.matchMedia('(prefers-reduced-motion: reduce)');
-    this.table.set_parallax(!quieto.matches);
-    quieto.addEventListener?.('change', (ev) => this.table.set_parallax(!ev.matches));
-    $('canvas').addEventListener('pointerdown', (e) => this.on_canvas(e));
+    this.world.set_parallax(!quieto.matches);
+    $('set-parallax').checked = !quieto.matches;
+    quieto.addEventListener?.('change', (ev) => this.world.set_parallax(!ev.matches));
+    this.bind_canvas();
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
     // Al cerrar la pestana se avisa: asi la silla pasa a un bot al momento y
     // no hay que esperar a que el canal note la ausencia.
     window.addEventListener('pagehide', () => { if (this.online) this.online.close(); });
-    preload_textures([CardData.back_texture_path(), 'assets/environment/table_surface_albedo.svg',
-      'assets/environment/turn_ring_arrows.svg']);
     requestAnimationFrame(() => this.loop());
   }
 
@@ -68,6 +75,9 @@ class Game {
     for (const s of ['menu', 'bots', 'rules', 'lobby', 'result']) $(s).classList.toggle('hidden', s !== id);
     $('hud').classList.toggle('hidden', id !== null);
     if (id === null) $('hud').classList.remove('hidden');
+    // Cambiar de pantalla cierra lo que hubiera encima: si no, los ajustes se
+    // quedaban tapando el menu al que acababan de llevarte.
+    for (const m of ['settings', 'worlds', 'color-pick', 'dialog']) $(m).classList.remove('open');
   }
 
   bind_ui() {
@@ -250,14 +260,11 @@ class Game {
     const bot_names = ['Nina', 'Teo', 'Lia'];
     for (let i = 0; i < this.bots; i++) names.push(bot_names[i]);
     this.session = new GameSession({ player_count: count, rules: this.rules, names });
-    this.table.set_seats(count, this.me);
+    this.world.set_seats(count, this.me);
     this.hud.set_players(names, count, this.me);
-    this.hud.selected = null;
-    const paths = new Set();
-    for (const c of this.session.state.deck) paths.add(c.get_texture_path());
     this.show(null);
     for (const s of ['menu', 'bots', 'rules', 'lobby', 'result']) $(s).classList.add('hidden');
-    preload_textures([...paths].slice(0, 80));
+    this.world.set_pointer(0, 0);
     this.audio.deal();
     this.enqueue(this.session.start_round());
   }
@@ -441,13 +448,13 @@ class Game {
     this.session = info.session;
     this.queue.length = 0;
     this.refresh_rules();
-    this.table.set_seats(info.player_count, this.me);
+    this.world.set_seats(info.player_count, this.me);
     const players = this.online.lobby_info().players;
     const faces = info.names.map((_, i) => (players[i] && players[i].bot ? '🤖' : '🧑'));
     this.hud.set_players(info.names, info.player_count, this.me, faces);
-    this.hud.selected = null;
     this.show(null);
     for (const sc of ['menu', 'bots', 'rules', 'lobby', 'result']) $(sc).classList.add('hidden');
+    this.world.set_pointer(0, 0);
     this.audio.deal();
     if (this.online.is_host) {
       this.enqueue(this.session.start_round());
@@ -494,31 +501,21 @@ class Game {
   }
 
   /**
-   * Mientras una carta va en la mano del jugador: se enciende el halo del
-   * descarte y el cuerpo deja de interpretar el gesto como desplazamiento.
-   * `d` es null cuando se suelta.
-   */
-  on_drag(d) {
-    document.body.classList.toggle('dragging', !!d);
-    this.table.set_drop_target(!!d && d.over);
-    const hint = $('drop-hint');
-    if (hint) hint.classList.toggle('on', !!d && !d.over);
-  }
-
-  /**
-   * La camara sigue al raton de lejos. Solo con raton: en tactil el dedo esta
-   * casi siempre sobre una carta y la mesa bailaria sin que nadie lo pida.
+   * La camara sigue al puntero de lejos, y de paso se levanta la carta que
+   * queda debajo. Solo con raton: en tactil el dedo esta casi siempre sobre
+   * una carta y el mundo bailaria sin que nadie lo pida.
    */
   on_pointer(e) {
     if (e.pointerType && e.pointerType !== 'mouse') return;
-    this.table.set_pointer(
-      (e.clientX / window.innerWidth) * 2 - 1,
-      (e.clientY / window.innerHeight) * 2 - 1,
+    const r = this.world.rect || this.world.canvas.getBoundingClientRect();
+    this.world.set_pointer(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      -(((e.clientY - r.top) / r.height) * 2 - 1),
     );
-    const r = this.table.canvas.getBoundingClientRect();
-    const sobre = this.table.deck_hit(e.clientX - r.left, e.clientY - r.top);
-    this.table.set_deck_hover(sobre);
-    this.table.canvas.style.cursor = sobre && this.table.deck_ready ? 'pointer' : '';
+    if (!this.session || this.draining) return;
+    if (this.world.update_hover()) this.audio.click();
+    const sobre = this.world.hovered || this.world.deck_hit();
+    this.world.canvas.style.cursor = sobre ? 'pointer' : '';
   }
 
   try_play(card_id) {
@@ -534,7 +531,7 @@ class Game {
         () => eng.can_jump_in(st, this.me, card_id));
     } else this.audio.block();
     // Una jugada invalida solo sonaba: ahora la carta tambien se sacude.
-    if (!ok) this.hud.reject(card_id);
+    if (!ok) this.world.reject(card_id);
   }
 
   press_uno() {
@@ -563,14 +560,130 @@ class Game {
     this.order('swap', { target: i }, () => this.session.choose_swap_target(this.me, i));
   }
 
-  on_canvas(e) {
+  /**
+   * Un solo gesto sobre la escena vale para todo: al soltar se mira que hay
+   * bajo el puntero. Si es una carta de la mano, se juega; si es el mazo, se
+   * roba; si no hay nada, no pasa nada.
+   *
+   * Se resuelve en `pointerup` y no en `pointerdown` porque asi el dedo puede
+   * apoyarse, mirar y retirarse sin jugar: apretar no compromete nada.
+   */
+  bind_canvas() {
+    const cv = this.world.canvas;
+    const mover = (e) => {
+      const r = this.world.rect || cv.getBoundingClientRect();
+      this.world.set_pointer(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -(((e.clientY - r.top) / r.height) * 2 - 1),
+        e.pointerType === 'mouse',
+      );
+    };
+    cv.addEventListener('pointerdown', (e) => { this.audio.unlock(); mover(e); });
+    cv.addEventListener('pointerup', (e) => {
+      mover(e);
+      if (!this.session || this.draining) return;
+      const st = this.session.state;
+      const carta = this.world.hand_hit();
+      if (carta) { this.try_play(carta.id); return; }
+      if (st.phase !== Phase.PLAYING || st.current !== this.me) return;
+      if (this.world.deck_hit()) this.order('draw', {}, () => this.session.draw(this.me));
+    });
+  }
+
+  // ------------------------------------------------------------- paneles
+  /** Enganches de los dos modales propios: escenarios y ajustes. */
+  bind_panels() {
+    const abrir = (id, on) => $(id).classList.toggle('open', on);
+    $('btn-worlds').addEventListener('click', () => { this.audio.click(); this.render_worlds(); abrir('worlds', true); });
+    $('worlds-close').addEventListener('click', () => abrir('worlds', false));
+    $('worlds').addEventListener('click', (e) => { if (e.target.id === 'worlds') abrir('worlds', false); });
+    for (const t of document.querySelectorAll('.cat-tab')) {
+      t.addEventListener('click', () => {
+        this.audio.click();
+        this.world_filter = t.dataset.filter || 'all';
+        for (const o of document.querySelectorAll('.cat-tab')) o.classList.toggle('on', o === t);
+        this.render_worlds();
+      });
+    }
+    $('btn-settings').addEventListener('click', () => { this.audio.click(); abrir('settings', true); });
+    $('settings-close').addEventListener('click', () => abrir('settings', false));
+    $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') abrir('settings', false); });
+    $('set-worlds').addEventListener('click', () => { abrir('settings', false); this.render_worlds(); abrir('worlds', true); });
+    $('set-sound').addEventListener('click', () => this.toggle_sound());
+    $('btn-sound-game').addEventListener('click', () => this.toggle_sound());
+    $('set-parallax').addEventListener('change', (e) => this.world.set_parallax(e.target.checked));
+    $('set-parallax-range').addEventListener('input', (e) => {
+      const pct = parseInt(e.target.value, 10) || 0;
+      this.world.set_parallax_strength(pct / 100);
+      $('set-parallax-val').textContent = `${pct}%`;
+    });
+  }
+
+  toggle_sound() {
     this.audio.unlock();
-    if (!this.session || this.draining) return;
-    const st = this.session.state;
-    if (st.phase !== Phase.PLAYING || st.current !== this.me) return;
-    const r = $('canvas').getBoundingClientRect();
-    if (this.table.deck_hit(e.clientX - r.left, e.clientY - r.top)) {
-      this.order('draw', {}, () => this.session.draw(this.me));
+    const on = !this.audio.enabled;
+    this.audio.set_enabled(on);
+    $('btn-sound').textContent = `Sonido: ${on ? 'activado' : 'apagado'}`;
+    $('set-sound-state').textContent = on ? 'Activado 🔊' : 'Silencio 🔇';
+    $('sound-icon').textContent = on ? '🔊' : '🔇';
+  }
+
+  // ------------------------------------------------------------- escenarios
+  /** Pinta la rejilla del selector, filtrada por la pestaña activa. */
+  render_worlds() {
+    const grid = $('worlds-grid');
+    grid.innerHTML = '';
+    const filtro = this.world_filter || 'all';
+    for (const w of SCENARIOS) {
+      if (filtro !== 'all' && w.cat !== filtro) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'world-card' + (w.id === this.scenario ? ' on' : '');
+      b.dataset.world = w.id;
+      const thumb = document.createElement('div');
+      thumb.className = 'world-thumb';
+      thumb.style.background = w.thumb;
+      const pill = document.createElement('span');
+      pill.className = 'cat-pill';
+      pill.textContent = w.badge;
+      const ico = document.createElement('span');
+      ico.className = 'ico';
+      ico.textContent = w.icon;
+      const badge = document.createElement('span');
+      badge.className = 'world-badge';
+      badge.textContent = 'Activo';
+      thumb.append(pill, ico, badge);
+      const name = document.createElement('div');
+      name.className = 'world-name';
+      name.textContent = w.name;
+      const sub = document.createElement('div');
+      sub.className = 'world-sub';
+      sub.textContent = w.subtitle;
+      b.append(thumb, name, sub);
+      b.addEventListener('click', () => {
+        this.set_scenario(w.id);
+        $('worlds').classList.remove('open');
+      });
+      grid.appendChild(b);
+    }
+  }
+
+  set_scenario(id) {
+    const e = this.world.set_scenario(id);
+    this.scenario = e.id;
+    try { localStorage.setItem('uno3d_escenario', e.id); } catch (err) { /* sin memoria, da igual */ }
+    $('set-world-name').textContent = `${e.name} ${e.icon}`;
+    this.render_worlds();
+    this.audio.scenario();
+    this.hud.flash();
+    this.hud.toast(`Escenario: ${e.name} ${e.icon}`);
+    // Los rivales se sientan distinto sobre una mesa que sobre un planeta.
+    if (this.session) {
+      const st = this.session.state;
+      for (let i = 0; i < st.player_count; i++) {
+        if (i !== this.me) this.world.sync_opponent(i, st.hands[i].length);
+      }
+      this.hud.layout_avatars();
     }
   }
 
@@ -601,7 +714,7 @@ class Game {
         await this.play_event(e);
       }
     }
-    while (this.table.busy) await wait(0.04);
+    while (this.world.busy) await wait(0.04);
     this.draining = false;
     this.sync_all();
     if (this.session) this.session.set_paused(false);
@@ -612,89 +725,82 @@ class Game {
     switch (e.type) {
       case 'round_started': {
         // La mesa empieza vacia y las cartas salen del mazo, asiento por asiento.
-        this.table.sync_discard([]);
-        for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.table.sync_opponent(i, 0);
-        this.table.set_ring(st.active_color, st.direction);
-        this.hud.render_hand([], new Set(), false);
+        this.world.sync_discard([]);
+        this.world.sync_hand([], new Set(), false);
+        for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.world.sync_opponent(i, 0);
+        this.world.set_ring(st.active_color, st.direction);
+        this.world.hide_skip();
         const dealt = 7 * st.player_count + 1;
-        this.table.sync_deck(st.deck.length + dealt);
+        this.world.sync_deck(st.deck.length + dealt);
         await wait(0.2);
-        const targets = [];
-        for (let i = 0; i < st.player_count; i++) {
-          targets.push(i === this.me
-            ? { screen: this.hud.draw_target() }
-            : { world: this.table.seat_world_position(i) });
-        }
-        await this.table.animate_deal(targets, 7);
-        for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.table.sync_opponent(i, st.hands[i].length);
+        await this.world.animate_deal(st.player_count, 7);
+        for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.world.sync_opponent(i, st.hands[i].length);
         // La mano aparece en cuanto aterriza el reparto, antes de la primera
         // del descarte: asi las cartas que vuelan se convierten en tu mano.
-        this.hud.deal_in();
         this.sync_hud();
-        this.table.sync_deck(st.deck.length);
-        await this.table.animate_play(e.first_card, null, 0.42, this.table.deck_top_position());
-        this.table.sync_discard(st.discard.map((c) => c.to_dict()));
+        this.world.sync_deck(st.deck.length);
+        await this.world.animate_play(e.first_card, this.world.deck_top_position());
+        this.world.sync_discard(st.discard.map((c) => c.to_dict()));
         this.audio.card_hit();
-        this.table.pulse_ring();
+        this.world.pulse_ring();
         await wait(0.2);
         break;
       }
       case 'card_played': {
         const local = e.player === this.me;
         if (local) {
-          const el = this.hud.hand_el.querySelector(`[data-id="${e.card.id}"]`);
-          if (el) el.remove();
-        } else this.table.sync_opponent(e.player, e.hand_count);
+          // La carta sale de la mano antes de volar: si no, se veria dos veces.
+          this.world.sync_hand(st.hands[this.me], new Set(), false);
+        } else this.world.sync_opponent(e.player, e.hand_count);
         this.audio.card_hit();
         const card = CardData.from_dict(e.card);
-        if (card.draw_value >= 4) { this.table.shake(0.18, 0.25); this.audio.explosion(); }
+        if (card.draw_value >= 4) { this.world.shake(0.22); this.audio.explosion(); }
         // Marca el sitio del golpe. Las cartas de castigo y las que cortan el
         // turno tienen que sentirse distintas de un numero cualquiera.
         const CORTA = [CardType.SKIP, CardType.REVERSE, CardType.SKIP_EVERYONE,
           CardType.DISCARD_ALL, CardType.WILD_COLOR_ROULETTE];
         if (card.is_draw || CORTA.includes(card.type)) {
-          this.table.shockwave(card.is_wild ? st.active_color : card.color);
+          this.world.shockwave(card.is_wild ? st.active_color : card.color);
         }
-        await this.table.animate_play(
-          e.card,
-          local ? this.hud.card_screen(e.card.id) : null,
-          0.38,
-          local ? null : this.table.seat_world_position(e.player, 0.3),
-        );
-        this.table.sync_discard(st.discard.map((c) => c.to_dict()));
+        await this.world.animate_play(e.card, this.world.seat_world_position(e.player, 0.3));
+        this.world.sync_discard(st.discard.map((c) => c.to_dict()));
+        // El cilindro de «saltado» solo se queda si la carta corta el turno.
+        if (card.type !== CardType.SKIP) this.world.hide_skip();
         break;
       }
       case 'discard_all':
         this.hud.toast(`¡Descarta todo! ${e.cards.length} cartas más`);
-        this.table.sync_discard(st.discard.map((c) => c.to_dict()));
-        this.table.sync_opponent(e.player, e.hand_count);
+        this.world.sync_discard(st.discard.map((c) => c.to_dict()));
+        this.world.sync_opponent(e.player, e.hand_count);
         await wait(0.15);
         break;
       case 'color_changed':
-        this.table.set_ring(e.color, st.direction);
-        this.table.color_burst(e.color, 40);
+        this.world.set_ring(e.color, st.direction);
+        this.world.color_burst(e.color, 40);
         this.audio.click();
         break;
       case 'direction_changed':
-        this.table.set_ring(st.active_color, e.direction);
+        this.world.set_ring(st.active_color, e.direction);
         this.hud.toast(e.direction > 0 ? 'Sentido horario ↻' : 'Sentido antihorario ↺');
         await wait(0.12);
         break;
       case 'skipped':
-        this.hud.float(e.player, '¡SALTADO!', '#9FD4FF');
+        this.hud.stamp_skipped(e.player);
+        this.world.show_skip(st.active_color, true);
+        this.hud.burst('¡SALTADO!');
         this.audio.block();
         await wait(0.2);
         break;
       case 'skip_everyone':
-        this.hud.float(e.player, '¡OTRA VEZ!', '#F7C616');
+        this.hud.float(e.player, '¡Otra vez!');
         await wait(0.2);
         break;
       case 'penalty_changed':
         if (e.amount > 0) this.hud.set_banner(`¡ACUMULACIÓN +${e.amount}!`);
         break;
       case 'hands_swapped':
-        this.hud.float(e.a, '¡CAMBIO!', '#F7C616');
-        this.hud.float(e.b, '¡CAMBIO!', '#F7C616');
+        this.hud.float(e.a, '¡Cambio!');
+        this.hud.float(e.b, '¡Cambio!');
         this.audio.deal();
         await wait(0.45);
         break;
@@ -707,8 +813,9 @@ class Game {
         if (e.player !== this.me) this.hud.set_uno('catch');
         break;
       case 'uno_called':
-        this.hud.float(e.player, '¡UNO!', '#F7C616');
-        this.table.burst(CardColor.YELLOW, this.table.seat_world_position(e.player, 0.42), 50);
+        this.hud.float(e.player, '¡UNO!');
+        if (e.player === this.me) this.hud.burst('¡UNO!');
+        this.world.burst(CardColor.YELLOW, this.world.seat_world_position(e.player, 0.42), 50);
         this.audio.uno();
         await wait(0.3);
         break;
@@ -736,15 +843,15 @@ class Game {
         this.hud.toast('Mazo agotado durante la ruleta');
         break;
       case 'player_eliminated':
-        this.hud.float(e.player, '¡ELIMINADO!', '#FF6B6D');
-        this.table.burst(CardColor.RED, this.table.seat_world_position(e.player, 0.42), 70);
+        this.hud.float(e.player, '¡Eliminado!');
+        this.world.burst(CardColor.RED, this.world.seat_world_position(e.player, 0.42), 70);
         this.audio.eliminated();
-        this.table.sync_opponent(e.player, 0);
+        this.world.sync_opponent(e.player, 0);
         await wait(0.55);
         break;
       case 'deck_reshuffled':
         this.hud.toast('Se baraja el descarte');
-        this.table.sync_deck(st.deck.length);
+        this.world.sync_deck(st.deck.length);
         await wait(0.2);
         break;
       case 'deck_empty':
@@ -760,7 +867,7 @@ class Game {
         if (e.player === this.me) this.hud.toast('Puedes jugar esa carta o pasar');
         break;
       case 'turn_changed':
-        this.table.pulse_ring();
+        this.world.pulse_ring();
         this.sync_hud();
         break;
       case 'round_over':
@@ -777,15 +884,15 @@ class Game {
 
   async animate_draws(player, run) {
     const st = this.session.state;
-    if (run.length >= 2) this.hud.float(player, `+${run.length}`, '#FFD166');
+    if (run.length >= 2) this.hud.float(player, `+${run.length}`);
     for (let i = 0; i < run.length; i++) {
       const e = run[i];
-      this.table.sync_deck(e.deck_count);
+      this.world.sync_deck(e.deck_count);
       this.audio.draw_card();
-      const face = player === this.me ? CardData.from_dict(e.card).get_texture_path() : null;
-      if (player === this.me) this.table.animate_draw(this.hud.draw_target(), 0.3, face);
-      else this.table.animate_draw(null, 0.34, null, this.table.seat_world_position(player));
-      if (player !== this.me) this.table.sync_opponent(player, e.hand_count);
+      const mia = player === this.me;
+      this.world.animate_draw(this.world.seat_world_position(player, 0.2),
+        mia ? CardData.from_dict(e.card) : null);
+      if (!mia) this.world.sync_opponent(player, e.hand_count);
       await wait(0.08);                       // 0,08 s entre cartas
     }
     await wait(0.2);
@@ -796,10 +903,10 @@ class Game {
   sync_all() {
     if (!this.session) return;
     const st = this.session.state;
-    this.table.sync_deck(st.deck.length);
-    this.table.sync_discard(st.discard.map((c) => c.to_dict()));
-    for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.table.sync_opponent(i, st.hands[i].length);
-    this.table.set_ring(st.active_color, st.direction);
+    this.world.sync_deck(st.deck.length);
+    this.world.sync_discard(st.discard.map((c) => c.to_dict()));
+    for (let i = 0; i < st.player_count; i++) if (i !== this.me) this.world.sync_opponent(i, st.hands[i].length);
+    this.world.set_ring(st.active_color, st.direction);
     this.sync_hud();
   }
 
@@ -808,7 +915,7 @@ class Game {
     const s = this.session, st = s.state, eng = s.engine;
     const my_turn = st.phase === Phase.PLAYING && st.current === this.me;
     const playable = new Set(st.current === this.me ? eng.playable_ids(st, this.me) : []);
-    this.hud.render_hand(st.hands[this.me], playable, my_turn);
+    this.world.sync_hand(st.hands[this.me], playable, my_turn);
 
     for (let i = 0; i < st.player_count; i++) {
       const is_actor = s.actor === i && !this.draining;
@@ -847,7 +954,6 @@ class Game {
     else this.hud.set_uno('off');
     const can_draw = my_turn && !st.has_drawn && (st.pending_draw > 0 || playable.size === 0);
     this.hud.set_deck_hint(can_draw);
-    this.table.set_deck_ready(can_draw);
     this.hud.layout_avatars();
   }
 
@@ -885,7 +991,13 @@ class Game {
       if (ev.length) this.enqueue(ev);
       else this.tick_hud();
     }
-    this.table.render(dt);
+    this.world.render(dt);
+    // Los avatares son DOM pegados a sitios de la mesa: si la camara gira hay
+    // que recolocarlos, o se quedarian flotando donde ya no hay nadie.
+    if (this.world.camera_moved) {
+      this.world.camera_moved = false;
+      if (this.session) this.hud.layout_avatars();
+    }
     requestAnimationFrame(() => this.loop());
   }
 
@@ -895,13 +1007,13 @@ class Game {
     if (s.is_bot(s.actor)) { this.hud.set_timer(`${s.names[s.actor]} está pensando…`); }
     else if (s.timer >= 0) this.hud.set_timer(`${Math.ceil(s.timer)} s`);
     else this.hud.set_timer(null);
-    const circ = this.hud.avatars[s.actor];
-    if (circ && !s.is_bot(s.actor)) {
+    const p = this.hud.pins[s.actor];
+    if (p && !s.is_bot(s.actor)) {
       this.hud.set_avatar(s.actor, {
         count: s.state.hands[s.actor].length,
         turn: s.state.current === s.actor,
         elim: s.state.eliminated[s.actor],
-        pickable: circ.classList.contains('pickable'),
+        pickable: p.pin.classList.contains('pickable'),
         timer: { left: s.timer, total: s.timer_total },
       });
     }
