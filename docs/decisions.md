@@ -453,7 +453,7 @@ definirla nunca, asi que sus nubes caian siempre al `catch`; aqui se
 reconstruyo con cinco esferas de sombreado plano. Y su camara es fija, pensada
 para una pantalla apaisada: en vertical los abanicos de los rivales se salian
 por los lados. En vez de elegir un numero a ojo, `resize()` calcula a que
-distancia hay que ponerse para que quepan los 6,3 de mundo que ocupan, y la mano
+distancia hay que ponerse para que quepan los 6,9 de mundo que ocupan, y la mano
 se aleja con la camara para quedarse siempre en el mismo sitio de la pantalla.
 
 **El realce se perdia al redibujar.** Mientras el raton esta quieto sobre una

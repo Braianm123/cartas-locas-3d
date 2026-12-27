@@ -17,17 +17,21 @@ const CENTER_RING_Y = -0.14;
 const DISCARD_BASE_Y = -0.05;
 const DRAW_PILE_BASE_Y = -0.22;
 
-export const CARD_W = 1.65;
-export const CARD_H = 2.48;
-const CARD_R = 0.22;
+export const CARD_W = 1.46;
+export const CARD_H = 2.19;
+const CARD_R = 0.195;
 const CORE_DEPTH = 0.056;
 const FACE_Z = 0.034;
 const DISCARD_STEP_Y = 0.11;
 const SKIP_HEIGHT = 1.24;
 const MAX_DISCARD_SHOWN = 7;
 // Medio mundo util: hasta aqui llegan los abanicos de los rivales y el mazo.
-const ANCHO_UTIL = 6.3;
-const BASE_DIST = Math.hypot(9.2, 13.8);
+const ANCHO_UTIL = 6.9;
+// Posicion de reposo de la camara. Mas cerca que en la referencia: el centro
+// del tablero se lee mejor y el planeta llena mas la pantalla.
+const CAM_Y = 8.1;
+const CAM_Z = 12.1;
+const BASE_DIST = Math.hypot(CAM_Y, CAM_Z);
 const MAX_OPP_CARDS = 6;
 
 // Los asientos de la referencia: yo abajo, y hasta tres rivales repartidos.
@@ -42,9 +46,9 @@ const SLOT = { bottom: 0, top: 1, left: 2, right: 3 };
 // cuadro, asi que siguen a la camara sin que nadie los recoloque a mano.
 const AVATAR_AT = [
   new THREE.Vector3(-5.3, 0.30, 5.4),
-  new THREE.Vector3(-1.55, 1.75, -4.35),
-  new THREE.Vector3(-5.35, 1.25, -0.55),
-  new THREE.Vector3(5.35, 1.25, -0.55),
+  new THREE.Vector3(-1.4, 1.8, -5.45),
+  new THREE.Vector3(-6.4, 1.2, -0.5),
+  new THREE.Vector3(6.4, 1.2, -0.5),
 ];
 
 // --------------------------------------------------------------- tweens
@@ -345,7 +349,7 @@ export class World3D {
     this.diamond.renderOrder = 108;
     this.deck_group.add(this.diamond);
 
-    this.deck_group.position.set(-4.3, DRAW_PILE_BASE_Y + 0.31, -2.9);
+    this.deck_group.position.set(-2.35, DRAW_PILE_BASE_Y + 0.31, -0.45);
     this.deck_group.rotation.set(0.18, 0.52, -0.14);
     this.scene.add(this.deck_group);
   }
@@ -494,18 +498,19 @@ export class World3D {
   /** Coloca los abanicos a la altura que toca: sobre la mesa o en la ladera. */
   _layout_fans() {
     const table = !get_scenario(this.scenario).cat.startsWith('planet');
+    const k = this.spread === undefined ? 1 : this.spread;
     for (let p = 1; p <= 3; p++) {
       const g = this.fans[p];
       if (table) {
         // Sobre una mesa el borde de abajo tiene que quedar por encima del tablero.
-        if (p === 1) { g.position.set(1.5, 1.38, -4.15); g.rotation.set(-0.18, -0.08, 0); }
-        if (p === 2) { g.position.set(-4.35, 1.32, 0.25); g.rotation.set(-0.16, 0.92, 0.08); }
-        if (p === 3) { g.position.set(4.35, 1.32, 0.25); g.rotation.set(-0.16, -0.92, -0.08); }
+        if (p === 1) { g.position.set(1.7, 1.42, -5.25); g.rotation.set(-0.18, -0.08, 0); }
+        if (p === 2) { g.position.set(-5.5 * k, 1.36, 0.3); g.rotation.set(-0.16, 0.92, 0.08); }
+        if (p === 3) { g.position.set(5.5 * k, 1.36, 0.3); g.rotation.set(-0.16, -0.92, -0.08); }
       } else {
         // En un planeta siguen la curva del suelo.
-        if (p === 1) { g.position.set(1.5, 1.15, -4.4); g.rotation.set(-0.22, -0.12, 0); }
-        if (p === 2) { g.position.set(-4.8, 0.45, 0.35); g.rotation.set(-0.26, 0.9, 0.32); }
-        if (p === 3) { g.position.set(4.9, 0.45, 0.25); g.rotation.set(-0.26, -0.9, -0.32); }
+        if (p === 1) { g.position.set(1.7, 1.05, -5.5); g.rotation.set(-0.22, -0.12, 0); }
+        if (p === 2) { g.position.set(-5.95 * k, 0.2, 0.4); g.rotation.set(-0.26, 0.9, 0.32); }
+        if (p === 3) { g.position.set(6.05 * k, 0.2, 0.3); g.rotation.set(-0.26, -0.9, -0.32); }
       }
     }
   }
@@ -520,10 +525,14 @@ export class World3D {
   seat_screen_position(index) {
     const slot = this.slot_of(index);
     const r = this.rect || this.canvas.getBoundingClientRect();
-    const v = AVATAR_AT[slot].clone().project(this.camera);
+    const v = AVATAR_AT[slot].clone();
+    if (slot === 2 || slot === 3) v.x *= this.spread === undefined ? 1 : this.spread;
+    v.project(this.camera);
     return {
       x: Math.max(56, Math.min(r.width - 56, (v.x * 0.5 + 0.5) * r.width)),
-      y: Math.max(66, Math.min(r.height - 74, (-v.y * 0.5 + 0.5) * r.height)),
+      // El tope de arriba deja sitio al banner del turno, que en una pantalla
+      // baja y ancha cae justo donde se proyectaria el rival de enfrente.
+      y: Math.max(r.height < 470 ? 104 : 66, Math.min(r.height - 74, (-v.y * 0.5 + 0.5) * r.height)),
     };
   }
 
@@ -937,8 +946,14 @@ export class World3D {
     const falta = ANCHO_UTIL / Math.max(0.05, media);
     const mul = Math.min(2.0, Math.max(1, falta / BASE_DIST));
     this.view_mul = mul;
-    this.base_pos.set(0, 9.2 * mul, 13.8 * mul);
-    this.hand.position.set(0, 2.14 * mul, 6.26 * mul);
+    // Cuando ni retirando la camara caben los rivales (una pantalla muy
+    // estrecha llega al tope), se les acerca al centro lo justo para que no se
+    // salgan. En apaisado sale 1 y se quedan donde se pusieron.
+    const antes = this.spread;
+    this.spread = Math.min(1, (BASE_DIST * mul * media * 0.9) / ANCHO_UTIL);
+    if (antes === undefined || Math.abs(antes - this.spread) > 0.001) this._layout_fans();
+    this.base_pos.set(0, CAM_Y * mul, CAM_Z * mul);
+    this.hand.position.set(0, 2.08 * mul, 5.72 * mul);
     this.fit_hand();
   }
 

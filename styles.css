@@ -353,3 +353,10 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
 .lobby-modes .btn { flex: 1; opacity: .55; }
 .lobby-modes .btn.on { opacity: 1; border-color: var(--gold); }
 
+
+/* Movil tumbado: hay poca altura, asi que el aviso del turno sube y encoge. */
+@media (max-height:470px){
+  .banner{top:38px;padding:5px 18px;font-size:14px}
+  .hud-timer{top:10px;left:10px}
+  .hud-timer #timer-text{font-size:14px}
+}
