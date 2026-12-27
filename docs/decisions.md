@@ -506,3 +506,35 @@ ya hacia. En tactil no hay puntero al que seguir, asi que arrastrar el fondo
 pasivo aqui es deliberado, que es justo lo que se quiere: el dedo esta casi
 siempre sobre algo, y mover el mundo sin querer seria peor que no moverlo.
 Quien pide menos movimiento en su sistema sigue sin llevar ninguno.
+
+## D-21 · El tamaño de la mano se mide en pixeles, no en unidades de mundo
+
+Las cartas de la mano se veian enormes en un monitor ancho: una ocupaba 293 px
+de alto, el 41 % de la pantalla, cuando la del monton de descarte media 86. Tres
+veces y media mas grandes, sin que nadie lo hubiera decidido.
+
+La causa es la perspectiva, no un numero mal puesto. La mano esta a 8,8 de la
+camara y la mesa a unos 15, asi que la misma carta sale al doble de tamano en
+un sitio que en el otro. Encoger la geometria de la carta no arregla nada:
+encoge tambien la del descarte y la de los rivales, y la proporcion entre ellas
+se queda igual de mal.
+
+Asi que el ajuste se hace donde se nota el problema, que es en pantalla.
+`fit_hand` proyecta las cuatro esquinas de una carta y del abanico entero, mide
+cuantos pixeles ocupan y escala la mano hasta que ninguna carta pase del 27 %
+del alto ni el abanico del 92 % del ancho. En un monitor ancho manda el tope de
+alto (la carta baja a 200 px, el 28 %); en un movil manda el de ancho, porque
+una mano de siete cartas llega de lado a lado mucho antes de ser alta.
+
+Dos detalles que parecian menores y no lo eran. Se miden las posiciones de
+reposo guardadas, no las mallas: si se midiera la malla, realzar o arrastrar
+una carta cambiaria la escala de toda la mano. Y en la cuenta entran el giro de
+cada carta y su grosor, que es lo que separaba la medida de la realidad: sin
+ellos el abanico se pasaba del tope un 8 % y en una pantalla estrecha eso son
+los bordes cortados.
+
+**La camara en vertical.** Se probaron tres distancias (2.0, 1.7 y 1.5 veces la
+de reposo) y las tres dan practicamente la misma imagen, porque la separacion
+de los rivales se recalcula sola y compensa. Al ser indiferente, se elige la mas
+cercana de las tres que sigue cabiendo: 1.7, con la que la carta del descarte
+se ve un 16 % mas grande y por tanto se lee mejor, que es lo unico que cambia.

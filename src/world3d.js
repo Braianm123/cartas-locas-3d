@@ -35,6 +35,11 @@ const BASE_DIST = Math.hypot(CAM_Y, CAM_Z);
 // Plano a media altura por el que viaja una carta mientras se la arrastra:
 // asi va siempre justo debajo del dedo, sin hundirse en el planeta.
 const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.25);
+// Lo mas que puede ocupar en pantalla una carta de la mano y el abanico entero.
+// Sin este tope la mano tapaba media pantalla en un monitor ancho, porque esta
+// mucho mas cerca de la camara que la mesa.
+const MAX_ALTO_CARTA = 0.27;
+const MAX_ANCHO_MANO = 0.92;
 const MAX_OPP_CARDS = 6;
 
 // Los asientos de la referencia: yo abajo, y hasta tres rivales repartidos.
@@ -650,12 +655,44 @@ export class World3D {
     const mul = this.view_mul || 1;
     const n = this.hand_meshes.length;
     if (!n) { this.hand.scale.setScalar(mul); return; }
-    const ancho = (n - 1) * (this.hand_spacing || 1) + CARD_W;
-    const centro = new THREE.Vector3();
-    this.hand.getWorldPosition(centro);
-    const d = this.camera.position.distanceTo(centro);
-    const visible = 2 * d * Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect;
-    this.hand.scale.setScalar(Math.min(mul, (visible * 0.84) / ancho));
+    const r = this.rect || this.canvas.getBoundingClientRect();
+
+    // Se mide en pixeles, no en unidades de mundo, porque es en pixeles donde
+    // la carta se ve grande o pequena: la mano esta mucho mas cerca de la
+    // camara que el descarte y la perspectiva la agranda al doble. Se usan las
+    // posiciones de reposo, no las mallas, para que realzar o arrastrar una
+    // carta no cambie la escala de toda la mano.
+    this.hand.scale.setScalar(1);
+    this.hand.updateMatrixWorld(true);
+    const caja = (i) => {
+      const m = this.hand_meshes[i];
+      const b = m.userData.base;
+      // La carta esta girada sobre su eje y tiene grosor: las dos cosas
+      // ensanchan lo que se ve, asi que entran en la cuenta.
+      const rz = m.userData.base_rz || 0;
+      const cos = Math.cos(rz), sin = Math.sin(rz);
+      let iz = Infinity, de = -Infinity, ar = Infinity, ab = -Infinity;
+      for (const dx of [-CARD_W / 2, CARD_W / 2]) {
+        for (const dy of [-CARD_H / 2, CARD_H / 2]) {
+          for (const dz of [-CORE_DEPTH / 2, CORE_DEPTH / 2]) {
+            const v = new THREE.Vector3(b.x + dx * cos - dy * sin, b.y + dx * sin + dy * cos, b.z + dz);
+            this.hand.localToWorld(v).project(this.camera);
+            const x = (v.x * 0.5 + 0.5) * r.width;
+            const y = (-v.y * 0.5 + 0.5) * r.height;
+            iz = Math.min(iz, x); de = Math.max(de, x);
+            ar = Math.min(ar, y); ab = Math.max(ab, y);
+          }
+        }
+      }
+      return { iz, de, alto: ab - ar };
+    };
+    const media = caja(n >> 1);
+    let iz_px = Infinity, de_px = -Infinity;
+    for (let i = 0; i < n; i++) { const c = caja(i); iz_px = Math.min(iz_px, c.iz); de_px = Math.max(de_px, c.de); }
+    const ancho_px = Math.max(1, de_px - iz_px);
+    const k_alto = (r.height * MAX_ALTO_CARTA) / Math.max(1, media.alto);
+    const k_ancho = (r.width * MAX_ANCHO_MANO) / ancho_px;
+    this.hand.scale.setScalar(Math.min(mul, k_alto, k_ancho));
   }
 
   set_ring(color, direction) {
@@ -1037,7 +1074,7 @@ export class World3D {
     // ella para quedarse siempre en el mismo sitio de la pantalla.
     const media = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect;
     const falta = ANCHO_UTIL / Math.max(0.05, media);
-    const mul = Math.min(2.0, Math.max(1, falta / BASE_DIST));
+    const mul = Math.min(1.7, Math.max(1, falta / BASE_DIST));
     this.view_mul = mul;
     // Cuando ni retirando la camara caben los rivales (una pantalla muy
     // estrecha llega al tope), se les acerca al centro lo justo para que no se
