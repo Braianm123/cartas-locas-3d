@@ -507,6 +507,7 @@ class Game {
    */
   on_pointer(e) {
     if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (this.world.dragging) return;
     const r = this.world.rect || this.world.canvas.getBoundingClientRect();
     this.world.set_pointer(
       ((e.clientX - r.left) / r.width) * 2 - 1,
@@ -532,6 +533,22 @@ class Game {
     } else this.audio.block();
     // Una jugada invalida solo sonaba: ahora la carta tambien se sacude.
     if (!ok) this.world.reject(card_id);
+    return ok;
+  }
+
+  /**
+   * Si esa carta entraria ahora mismo, sin intentarlo.
+   *
+   * Hace falta para el arrastre: al soltar hay que saber, antes de tocar nada,
+   * si la carta se va o vuelve a la mano. Preguntar jugando seria tarde.
+   */
+  puede_jugar(card_id) {
+    if (!this.session) return false;
+    const st = this.session.state;
+    const eng = this.session.engine;
+    if (st.phase === Phase.PLAYING && st.current === this.me) return eng.can_play(st, this.me, card_id);
+    if (this.rules.jump_in) return eng.can_jump_in(st, this.me, card_id);
+    return false;
   }
 
   press_uno() {
@@ -570,24 +587,73 @@ class Game {
    */
   bind_canvas() {
     const cv = this.world.canvas;
-    const mover = (e) => {
+    let modo = null;      // 'carta' mientras se arrastra una, 'camara' si no
+    let desde = null;     // donde empezo el gesto, para distinguir toque de arrastre
+    let movido = false;
+
+    const mover = (e, gira) => {
       const r = this.world.rect || cv.getBoundingClientRect();
       this.world.set_pointer(
         ((e.clientX - r.left) / r.width) * 2 - 1,
         -(((e.clientY - r.top) / r.height) * 2 - 1),
-        e.pointerType === 'mouse',
+        gira,
       );
     };
-    cv.addEventListener('pointerdown', (e) => { this.audio.unlock(); mover(e); });
-    cv.addEventListener('pointerup', (e) => {
-      mover(e);
+
+    cv.addEventListener('pointerdown', (e) => {
+      this.audio.unlock();
+      desde = { x: e.clientX, y: e.clientY };
+      movido = false;
+      mover(e, false);
+      if (this.session && !this.draining && this.world.grab()) {
+        modo = 'carta';
+        this.hud.set_drop_hint(true);
+        cv.style.cursor = 'grabbing';
+      } else {
+        // Arrastrar el fondo gira la vista. Es la unica forma de mover la
+        // camara con el dedo: en tactil no hay puntero que seguir de lejos.
+        modo = 'camara';
+      }
+      cv.setPointerCapture?.(e.pointerId);
+    });
+
+    cv.addEventListener('pointermove', (e) => {
+      if (!modo) return;
+      if (desde && Math.hypot(e.clientX - desde.x, e.clientY - desde.y) > 6) movido = true;
+      mover(e, modo === 'camara');
+      if (modo === 'carta') {
+        const dentro = this.world.drag_to();
+        cv.style.cursor = dentro ? 'copy' : 'grabbing';
+      }
+    });
+
+    const soltar = (e, cancelado) => {
+      if (!modo) return;
+      const era = modo;
+      modo = null;
+      cv.style.cursor = '';
+      cv.releasePointerCapture?.(e.pointerId);
+      if (era === 'carta') {
+        this.hud.set_drop_hint(false);
+        const r = this.world.release();
+        if (!r) return;
+        // Se juega al soltarla sobre el tablero, y tambien con un toque seco:
+        // quien prefiera tocar no tiene que aprender el gesto nuevo.
+        const quiere = !cancelado && (r.soltable || !movido);
+        const entra = quiere && this.puede_jugar(r.card.id);
+        if (entra) r.mesh.visible = false;
+        this.world.return_card(r.mesh, entra);
+        if (quiere) this.try_play(r.card.id);
+        return;
+      }
+      if (cancelado || movido) return;
       if (!this.session || this.draining) return;
       const st = this.session.state;
-      const carta = this.world.hand_hit();
-      if (carta) { this.try_play(carta.id); return; }
       if (st.phase !== Phase.PLAYING || st.current !== this.me) return;
       if (this.world.deck_hit()) this.order('draw', {}, () => this.session.draw(this.me));
-    });
+    };
+    cv.addEventListener('pointerup', (e) => soltar(e, false));
+    cv.addEventListener('pointercancel', (e) => soltar(e, true));
   }
 
   // ------------------------------------------------------------- paneles

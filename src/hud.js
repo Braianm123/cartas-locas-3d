@@ -24,6 +24,7 @@ export class Hud {
     this.banner_el = $('banner');
     this.timer_el = $('timer-text');
     this.deck_hint = $('deck-hint');
+    this.drop_hint = $('drop-hint');
     this.uno_btn = $('btn-uno');
     this.pass_btn = $('btn-pass');
     this.flash_el = $('world-flash');
@@ -146,6 +147,16 @@ export class Hud {
   flash() {
     this.flash_el.style.opacity = '0.32';
     setTimeout(() => { this.flash_el.style.opacity = '0'; }, 160);
+  }
+
+  /** Mientras se arrastra una carta, se dice donde hay que soltarla. */
+  set_drop_hint(show) {
+    this.drop_hint.classList.toggle('hidden', !show);
+    if (!show) return;
+    // Justo encima del descarte, que es adonde hay que llevarla.
+    const s = this.world.discard_screen_position();
+    this.drop_hint.style.left = `${Math.round(s.x)}px`;
+    this.drop_hint.style.top = `${Math.round(Math.max(96, s.y - 74))}px`;
   }
 
   set_deck_hint(show) {

@@ -32,6 +32,9 @@ const ANCHO_UTIL = 6.9;
 const CAM_Y = 8.1;
 const CAM_Z = 12.1;
 const BASE_DIST = Math.hypot(CAM_Y, CAM_Z);
+// Plano a media altura por el que viaja una carta mientras se la arrastra:
+// asi va siempre justo debajo del dedo, sin hundirse en el planeta.
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.25);
 const MAX_OPP_CARDS = 6;
 
 // Los asientos de la referencia: yo abajo, y hasta tres rivales repartidos.
@@ -597,6 +600,7 @@ export class World3D {
 
   /** La mano propia, en 3D. Las que no se pueden jugar quedan apagadas. */
   sync_hand(cards, playable, my_turn) {
+    if (this.dragging) { this.scene.remove(this.dragging.mesh); this.dragging = null; }
     while (this.hand.children.length) {
       const c = this.hand.children[0];
       dispose_deep(c); this.hand.remove(c);
@@ -734,6 +738,11 @@ export class World3D {
     return this.deck_group.position.clone().setY(this.deck_group.position.y + 0.33);
   }
 
+  /** El descarte, ya en pixeles: lo usa el aviso de donde soltar. */
+  discard_screen_position() {
+    return this._screen_of(new THREE.Vector3(0, this.discard_land_y() + 0.6, 0));
+  }
+
   discard_position() {
     return new THREE.Vector3(0, this.discard_land_y(), 0);
   }
@@ -851,8 +860,92 @@ export class World3D {
     return this._pick([this.deck_group]).length > 0;
   }
 
+  // --------------------------------------------------------- arrastre
+  /**
+   * Coge la carta que haya bajo el puntero y la saca de la mano.
+   *
+   * Se pasa al `scene` con `attach`, que conserva la posicion en el mundo:
+   * desde ahi la carta se mueve en coordenadas de mundo, sin pelearse con la
+   * inclinacion del abanico. Al soltarla vuelve a la mano del mismo modo.
+   */
+  grab() {
+    if (this.dragging) return null;
+    const hits = this._pick(this.hand_meshes.map((m) => m.userData.front));
+    if (!hits.length) return null;
+    const m = this.hand_meshes.find((x) => x.userData.front === hits[0].object);
+    if (!m) return null;
+    if (this.hovered === m) this.hovered = null;
+    this._kill(m);
+    const desde = m.getWorldPosition(new THREE.Vector3());
+    this.scene.attach(m);
+    this._order(m, 900);
+    m.scale.setScalar(1.1);
+    this.dragging = { mesh: m, desde, y0: this._screen_of(desde).y, soltable: false };
+    return m.userData.card;
+  }
+
+  /** Lleva la carta cogida bajo el puntero, sobre un plano a media altura. */
+  drag_to() {
+    const d = this.dragging;
+    if (!d) return false;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const p = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(DRAG_PLANE, p)) return d.soltable;
+    d.mesh.position.copy(p);
+    d.mesh.rotation.set(-0.95, 0, 0);
+    // Se suelta cuando la carta ha subido lo bastante hacia el tablero. Es un
+    // gesto, no una diana: en una pantalla de movil apuntar al descarte con el
+    // pulgar seria pedir demasiado.
+    const sube = d.y0 - this._screen_of(p).y;
+    const antes = d.soltable;
+    d.soltable = sube > (this.rect ? this.rect.height : 720) * 0.12;
+    if (d.soltable !== antes) {
+      this._kill(this.discard);
+      const k = d.soltable ? 1.14 : 1;
+      this._tween(this.discard, this.discard.scale, { x: k, y: k, z: k }, 0.16, Easing.outBack);
+    }
+    return d.soltable;
+  }
+
+  /** Suelta la carta. Devuelve si cayo dentro del tablero. */
+  release() {
+    const d = this.dragging;
+    if (!d) return null;
+    this.dragging = null;
+    this._kill(this.discard);
+    this._tween(this.discard, this.discard.scale, { x: 1, y: 1, z: 1 }, 0.18, Easing.outBack);
+    return { card: d.mesh.userData.card, soltable: d.soltable, mesh: d.mesh };
+  }
+
+  /** Devuelve a su hueco una carta arrastrada que no llego a jugarse. */
+  return_card(mesh, inmediato = false) {
+    if (!mesh || !mesh.userData) return;
+    const b = mesh.userData.base;
+    if (!b) return;
+    this.hand.attach(mesh);
+    this._order(mesh, mesh.userData.base_order);
+    if (inmediato) {
+      this._kill(mesh);
+      mesh.position.set(b.x, b.y, b.z);
+      mesh.rotation.set(0, 0, mesh.userData.base_rz);
+      mesh.scale.setScalar(1);
+      return;
+    }
+    this._tween(mesh, mesh.position, { x: b.x, y: b.y, z: b.z }, 0.26, Easing.outCubic);
+    this._tween(mesh, mesh.rotation, { x: 0, y: 0, z: mesh.userData.base_rz }, 0.26, Easing.outCubic);
+    this._tween(mesh, mesh.scale, { x: 1, y: 1, z: 1 }, 0.24, Easing.outCubic);
+  }
+
+  /** De un punto del mundo a pixeles de pantalla. */
+  _screen_of(v) {
+    const r = this.rect || this.canvas.getBoundingClientRect();
+    const p = v.clone().project(this.camera);
+    return { x: (p.x * 0.5 + 0.5) * r.width, y: (-p.y * 0.5 + 0.5) * r.height };
+  }
+
   /** Levanta la carta señalada y devuelve la anterior a su sitio. */
   update_hover() {
+    if (this.dragging) return false;
     const hits = this._pick(this.hand_meshes.map((m) => m.userData.front));
     let hit = null;
     if (hits.length) hit = this.hand_meshes.find((x) => x.userData.front === hits[0].object) || null;

@@ -461,3 +461,48 @@ carta, un bot juega y `sync_hand` rehace los objetos de la mano. La carta
 levantada era una malla ya desechada, y la nueva nacia en su sitio de reposo:
 desde fuera parecia que el realce no funcionaba. `sync_hand` termina ahora
 volviendo a preguntar que hay bajo el puntero, que no se ha movido.
+
+## D-20 · El gesto vuelve: arrastrar la carta y girar la vista
+
+D-18 describia un arrastre que vivia en el DOM. D-19 se llevo por delante esa
+mano y con ella el arrastre: quedo solo el toque. Vuelve ahora, pero en 3D, y
+con el movimiento de camara extendido al dedo.
+
+**La carta se saca de la mano, no se mueve dentro de ella.** Al cogerla pasa al
+`scene` con `attach`, que conserva su posicion en el mundo. Desde ahi se mueve
+en coordenadas de mundo y no hay que pelearse con la inclinacion del abanico ni
+con el orden de dibujo de las hermanas. Al soltarla vuelve del mismo modo. El
+`attach` es la pieza clave: sin el habria que convertir a mano cada posicion
+entre dos sistemas de coordenadas que ademas cambian de tamano con la ventana.
+
+**Viaja por un plano, no por el aire.** Mientras se arrastra, la carta se
+coloca donde el rayo del puntero corta un plano horizontal a y = 1.25. Asi va
+siempre exactamente debajo del dedo en pantalla, sin hundirse en el planeta ni
+alejarse por la perspectiva.
+
+**Soltar es un gesto, no una punteria.** La jugada entra si la carta ha subido
+mas de un 12 % del alto de la pantalla, no si cae dentro de una diana. Acertarle
+al descarte con el pulgar en un movil seria pedir demasiado, y el unico sitio
+al que puede ir una carta es el monton: no hay ambiguedad que resolver. El
+descarte crece un 14 % en cuanto el gesto es suficiente, para que se vea antes
+de soltar. Un toque seco sin arrastrar tambien juega: quien prefiera tocar no
+tiene que aprender nada nuevo.
+
+**Antes de soltar se pregunta, no se intenta.** `puede_jugar` repite la
+comprobacion del motor sin ejecutar nada, porque al soltar hay que decidir si la
+carta se va o vuelve a la mano *antes* de tocar el estado. Si entra, la malla se
+esconde y vuelve a su hueco en el mismo fotograma, de modo que el repintado de
+la mano la borra sin que se llegue a ver el salto; si no entra, vuelve y se
+sacude.
+
+**Y una red de seguridad**: si la mano se repinta en mitad de un arrastre
+(porque un bot jugo, o porque llego un evento de la sala), la carta cogida
+quedaria huerfana en la escena para siempre. `sync_hand` la borra antes de
+rehacer nada.
+
+**La camara con el dedo.** En raton la camara sigue al puntero de lejos, como
+ya hacia. En tactil no hay puntero al que seguir, asi que arrastrar el fondo
+—lo que no es ni carta ni mazo— gira la vista. El mismo gesto que en raton era
+pasivo aqui es deliberado, que es justo lo que se quiere: el dedo esta casi
+siempre sobre algo, y mover el mundo sin querer seria peor que no moverlo.
+Quien pide menos movimiento en su sistema sigue sin llevar ninguno.

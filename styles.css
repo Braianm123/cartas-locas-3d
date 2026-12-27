@@ -360,3 +360,12 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);co
   .hud-timer{top:10px;left:10px}
   .hud-timer #timer-text{font-size:14px}
 }
+
+/* Aviso de donde soltar la carta que se arrastra. */
+.drop-hint{position:absolute;transform:translate(-50%,-50%);
+  pointer-events:none;z-index:30;padding:7px 16px;border-radius:999px;
+  font-size:13px;font-weight:800;letter-spacing:.3px;color:#0b1220;
+  background:rgba(255,255,255,.86);border:2px solid rgba(250,204,21,.95);
+  box-shadow:0 6px 18px rgba(0,0,0,.28);animation:dropPulse 1.1s ease-in-out infinite}
+@keyframes dropPulse{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.88}
+  50%{transform:translate(-50%,-50%) scale(1.06);opacity:1}}
