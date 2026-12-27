@@ -1,6 +1,11 @@
 node_modules/
 dist/
 
+# Generado a peticion: copias de src/ y del juego para mandarlas fuera
+# (un .txt para leer y dos .zip). Es el mismo codigo que ya esta aqui, asi que
+# guardarlo duplicaria el repositorio y quedaria viejo al primer cambio.
+entrega/
+
 # Generado: copia de la web para cada empaquetado (tools/build_dist.mjs)
 packaging/android/www/
 packaging/desktop/app/
