@@ -162,7 +162,13 @@ function dispose_deep(obj) {
     const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
     for (const m of mats) {
       if (m === CORE_MAT) continue;
-      if (m.map && m.map.isCanvasTexture) m.map.dispose?.();
+      // Las caras de las cartas estan en una cache compartida: se reparten
+      // entre la mano, los abanicos de los rivales, el mazo y cada carta que
+      // vuela. Destruirlas aqui las borraba de la memoria de video y la
+      // siguiente vez habia que volver a subirlas enteras, que es de donde
+      // salia el tiron al jugar o robar: un gasto que no se ve en el
+      // procesador ni en la memoria porque ocurre en la tarjeta grafica.
+      if (m.map && m.map.isCanvasTexture && !(m.map.userData && m.map.userData.compartida)) m.map.dispose?.();
       m.dispose?.();
     }
   });
@@ -623,13 +629,10 @@ export class World3D {
 
   /** La mano propia, en 3D. Las que no se pueden jugar quedan apagadas. */
   sync_hand(cards, playable, my_turn) {
-    if (this.dragging) { this.scene.remove(this.dragging.mesh); this.dragging = null; }
-    while (this.hand.children.length) {
-      const c = this.hand.children[0];
-      dispose_deep(c); this.hand.remove(c);
+    if (this.dragging) {
+      this.scene.remove(this.dragging.mesh); dispose_deep(this.dragging.mesh);
+      this.dragging = null;
     }
-    this.hand_meshes = [];
-    this.hovered = null;
     // La mano se ordena solo para verla. El motor guarda las cartas en el
     // orden en que llegaron, y ese orden importa para el reparto y para la
     // sala; aqui se ordena una copia, de modo que robar una carta no
@@ -637,6 +640,13 @@ export class World3D {
     cards = ordenar_mano(cards);
     this.hand_cards = cards.slice();
     const n = cards.length;
+
+    // Las cartas que ya estaban se reaprovechan y se deslizan a su hueco
+    // nuevo. Antes la mano se tiraba y se rehacia entera en cada cambio: de
+    // ahi el corte al robar, porque la carta no entraba, aparecia.
+    const antes = new Map();
+    for (const m of this.hand_meshes) antes.set(m.userData.card.id, m);
+
     const half = (n - 1) / 2;
     const spacing = Math.min(1.06, Math.max(0.52, 5.6 / Math.max(1, n)));
     this.hand_spacing = spacing;
@@ -646,27 +656,54 @@ export class World3D {
     const paso = Math.min(FAN_PASO, FAN_MAX / Math.max(1, n - 1));
     const radio = FAN_RADIO;
 
+    this.hand_meshes = [];
+    const vistas = new Set();
     cards.forEach((card, i) => {
-      const m = this._card(card);
       const norm = n === 1 ? 0 : (i - half) / half;
       const ang = (i - half) * paso;
       const bx = Math.sin(ang) * radio;
       const by = Math.cos(ang) * radio - radio - Math.pow(norm, 2) * 0.1;
       const bz = i * 0.14;
       const brz = -ang;
-      m.position.set(bx, by, bz);
-      m.rotation.set(0, 0, brz);
-      this._order(m, 200 + i * 3);
+      const orden = 200 + i * 3;
+
+      let m = antes.get(card.id);
+      const nueva = !m;
+      if (nueva) { m = this._card(card); this.hand.add(m); }
+      vistas.add(card.id);
+
       const ok = !my_turn || playable.has(card.id);
       m.userData.playable = playable.has(card.id);
       m.userData.front.material.color.setHex(ok ? 0xffffff : 0x7b808c);
       m.userData.hand_idx = i;
       m.userData.base = new THREE.Vector3(bx, by, bz);
       m.userData.base_rz = brz;
-      m.userData.base_order = 200 + i * 3;
-      this.hand.add(m);
+      m.userData.base_order = orden;
+      this._order(m, orden);
+      this._kill(m);
+      m.visible = true;
+
+      if (nueva) {
+        // La que llega sube a su sitio desde un poco mas abajo, para que se
+        // vea de donde sale y que el abanico le ha hecho hueco.
+        m.position.set(bx, by - 0.55, bz);
+        m.rotation.set(0, 0, brz);
+        m.scale.setScalar(0.45);
+        this._tween(m, m.position, { x: bx, y: by, z: bz }, 0.3, Easing.outBack);
+        this._tween(m, m.scale, { x: 1, y: 1, z: 1 }, 0.3, Easing.outBack);
+      } else {
+        this._tween(m, m.position, { x: bx, y: by, z: bz }, 0.24, Easing.outCubic);
+        this._tween(m, m.rotation, { x: 0, y: 0, z: brz }, 0.24, Easing.outCubic);
+        this._tween(m, m.scale, { x: 1, y: 1, z: 1 }, 0.24, Easing.outCubic);
+      }
       this.hand_meshes.push(m);
     });
+
+    for (const [id, m] of antes) {
+      if (vistas.has(id)) continue;
+      this._kill(m); this.hand.remove(m); dispose_deep(m);
+    }
+    this.hovered = null;
     this.fit_hand();
     // El puntero no se ha movido, pero la mano si: hay que volver a levantar
     // la carta que tenga debajo, o el realce se perderia en cada redibujado.

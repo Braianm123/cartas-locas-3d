@@ -585,3 +585,48 @@ sí mismo.
 por color y, dentro del color, por figura. Se ordena **una copia, solo para
 verla**: el motor guarda las cartas en el orden en que llegaron y ese orden
 importa para el reparto y para la sala, así que no se toca.
+
+## D-23 · El tirón no estaba en el procesador, estaba en la tarjeta gráfica
+
+El juego daba tirones al jugar o robar sin consumir apenas procesador ni
+memoria, y al añadirse una carta no se veía entrar: había un corte y ya estaba
+puesta. Las dos cosas eran el mismo fallo, y no se veía en ningún medidor de los
+que se miran.
+
+**`dispose_deep` destruía texturas que no eran suyas.** Al deshacerse de una
+malla de carta liberaba su `map` si era un `CanvasTexture`, lo cual suena
+prudente hasta que se recuerda que las caras de las cartas viven en una caché
+compartida: la misma textura del cinco rojo la usan la mano, el abanico del
+rival, el descarte y cada carta que vuela. Y el dorso lo comparten las ciento
+ocho. Cada repintado de la mano las borraba de la memoria de vídeo, y al
+fotograma siguiente había que volver a subirlas enteras.
+
+Medido con las texturas vivas del renderizador: antes oscilaban entre 4 y 17 en
+una misma partida —trece destruidas y resubidas—, ahora se quedan entre 14 y 16.
+El peor fotograma pasó de 148 ms a 92, y el percentil 95 de 135 ms a 76. En un
+ordenador sin tarjeta gráfica, que es donde se mide aquí; en uno normal el coste
+era el mismo pero sobre 16 ms, que es exactamente la diferencia entre ir fluido
+y dar tirones. Y no aparecía en el procesador ni en la memoria porque el trabajo
+lo hacía la tarjeta.
+
+Ahora las texturas compartidas se marcan al crearlas y `dispose_deep` las
+respeta. Las del escenario, que sí son de usar y tirar, se siguen liberando al
+cambiar de mapa.
+
+**De paso pesan menos.** Se dibujan igual, en 512x768, pero se guardan a
+320x480: la carta más grande que se llega a ver ocupa el 27 % del alto de la
+pantalla, unos 700 píxeles físicos en un móvil de densidad 3, y el dibujo es
+plano. Las 108 cartas bajan de 162 MB de memoria de vídeo a 66. Se escala el
+lienzo y no las medidas: el dibujo sigue hablando en 512x768 y sale más pequeño.
+
+**La mano ya no se tira y se rehace.** Cada cambio destruía las siete mallas y
+construía siete nuevas, que es por lo que la carta robada aparecía en vez de
+entrar. Ahora se reaprovechan por identificador: las que siguen ahí se deslizan
+a su hueco nuevo, la que llega sube desde abajo creciendo, y solo se destruye la
+que de verdad se fue.
+
+**Y la carta suspendida.** Quedaba una forma de dejarla colgada que las redes
+de D-22 no cubrían: apoyar un segundo dedo. El `pointerdown` nuevo empezaba otro
+gesto, el de cámara, y el arrastre anterior se quedaba sin nadie que lo soltara.
+Ahora el primer puntero manda hasta que levante y los demás se ignoran, con el
+aviso de soltar atado a si hay arrastre vivo, no a quién lo encendió.

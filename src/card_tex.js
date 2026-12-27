@@ -8,7 +8,18 @@
 import * as THREE from '../vendor/three.module.js';
 import { CardColor, CardType } from './card_data.js';
 
+// El dibujo se hace en 512x768 y se guarda a 320x480. La carta mas grande que
+// se llega a ver ocupa el 27 % del alto de la pantalla, que en un movil de
+// densidad 3 son unos 700 pixeles fisicos: 480 de textura bastan para un
+// dibujo plano de colores y un numero, que no es una foto. A 512x768 cada
+// carta se llevaba 1,5 MB de memoria de video y las 108 del mazo sumaban
+// 162 MB; asi bajan a 66 MB, que en un movil es la diferencia entre caber y
+// que el sistema ande tirando texturas y volviendolas a subir.
+//
+// Se escala el lienzo en vez de reescribir las medidas una por una: el dibujo
+// sigue hablando en 512x768 y el resultado sale mas pequeno.
 const W = 512, H = 768;
+const ESCALA = 0.625;
 const ANISO = 4;
 
 // Los colores del juego de referencia, no los nuestros de antes: son mas vivos
@@ -60,6 +71,9 @@ function rounded(ctx, x, y, w, h, r) {
 
 function finish(canvas) {
   const t = new THREE.CanvasTexture(canvas);
+  // Estas texturas viven en la cache de aqui y las comparten todas las cartas
+  // iguales: nadie debe destruirlas al deshacerse de una malla.
+  t.userData = { compartida: true };
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = ANISO;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -71,7 +85,11 @@ function finish(canvas) {
 
 function blank() {
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  c.width = Math.round(W * ESCALA);
+  c.height = Math.round(H * ESCALA);
+  // La escala se aplica aqui una vez. `getContext` devuelve siempre el mismo
+  // contexto, asi que quien lo pida despues ya lo recibe escalado.
+  c.getContext('2d').scale(ESCALA, ESCALA);
   return c;
 }
 

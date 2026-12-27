@@ -53,6 +53,7 @@ class Game {
     this.scenario = get_scenario(guardado).id;
     this.world.set_scenario(this.scenario);
     this.world_filter = 'all';
+    this.drop_visible = false;
     this.render_worlds();
     window.addEventListener('pointermove', (e) => this.on_pointer(e), { passive: true });
     // Fuera de la ventana la camara vuelve al centro: si no, se queda torcida.
@@ -590,6 +591,7 @@ class Game {
     let modo = null;      // 'carta' mientras se arrastra una, 'camara' si no
     let desde = null;     // donde empezo el gesto, para distinguir toque de arrastre
     let movido = false;
+    let dedo = null;      // que puntero manda: los demas se ignoran
 
     const mover = (e, gira) => {
       const r = this.world.rect || cv.getBoundingClientRect();
@@ -602,6 +604,12 @@ class Game {
 
     cv.addEventListener('pointerdown', (e) => {
       this.audio.unlock();
+      // Un segundo dedo no empieza otro gesto. Antes lo hacia, y al apoyarlo
+      // mientras se arrastraba una carta el gesto pasaba a ser de camara: la
+      // carta se quedaba cogida para siempre, suspendida en el aire, sin nadie
+      // que la soltara. El primero que toca manda hasta que levante.
+      if (modo) return;
+      dedo = e.pointerId;
       desde = { x: e.clientX, y: e.clientY };
       movido = false;
       mover(e, false);
@@ -622,7 +630,7 @@ class Game {
     // entonces el `pointerup` nunca llegaba: la carta se quedaba flotando en
     // el aire para siempre. En la ventana siempre llega.
     window.addEventListener('pointermove', (e) => {
-      if (!modo) return;
+      if (!modo || e.pointerId !== dedo) return;
       if (desde && Math.hypot(e.clientX - desde.x, e.clientY - desde.y) > 6) movido = true;
       mover(e, modo === 'camara');
       if (modo === 'carta') {
@@ -633,8 +641,10 @@ class Game {
 
     const soltar = (e, cancelado) => {
       if (!modo) return;
+      if (e.pointerId !== undefined && e.pointerId !== dedo) return;
       const era = modo;
       modo = null;
+      dedo = null;
       cv.style.cursor = '';
       if (e.pointerId !== undefined) { try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* ya suelto */ } }
       if (era === 'carta') {
@@ -1067,6 +1077,14 @@ class Game {
       else this.tick_hud();
     }
     this.world.render(dt);
+    // Red de seguridad para el aviso de soltar: si por lo que sea no queda
+    // ningun arrastre vivo, el aviso se va. Se mira el cambio, no se escribe
+    // en el DOM en cada fotograma.
+    const arrastrando = !!this.world.dragging;
+    if (arrastrando !== this.drop_visible) {
+      this.drop_visible = arrastrando;
+      this.hud.set_drop_hint(arrastrando);
+    }
     // Los avatares son DOM pegados a sitios de la mesa: si la camara gira hay
     // que recolocarlos, o se quedarian flotando donde ya no hay nadie.
     if (this.world.camera_moved) {
