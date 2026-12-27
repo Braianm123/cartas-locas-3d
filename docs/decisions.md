@@ -630,3 +630,38 @@ de D-22 no cubrían: apoyar un segundo dedo. El `pointerdown` nuevo empezaba otr
 gesto, el de cámara, y el arrastre anterior se quedaba sin nadie que lo soltara.
 Ahora el primer puntero manda hasta que levante y los demás se ignoran, con el
 aviso de soltar atado a si hay arrastre vivo, no a quién lo encendió.
+
+## D-24 · Todo el juego en un archivo, sin romper el de verdad
+
+Hacía falta el código en un solo archivo para llevárselo a otro sitio.
+`tools/build_single.mjs` lo genera: estilos, los 21 módulos, three.js y las
+cuatro cartas del menú, dentro de un HTML que no pide nada por red y se abre
+con doble clic. El proyecto sigue en archivos separados, que es como se trabaja;
+el archivo único se genera y no se guarda en el repositorio.
+
+Los módulos no se pueden pegar uno detrás de otro: varios declaran nombres
+iguales (`$`, `wait`, `clamp`) porque cada uno tenía su propio ámbito. Así que
+cada módulo entra en su propia función y deja lo que exporta en un registro, en
+orden de dependencias. Es lo que hace un cargador de módulos, a mano y sin red.
+
+Tres cosas salieron mal y merecen quedar escritas, porque las tres son trampas
+que no se ven leyendo el código:
+
+**`export{...}from"./core"`.** three.module.js vuelve a ofrecer medio core sin
+llegar a declararlo. Quitando solo el `export{...}` quedaba un `from"./core";`
+suelto, que es una cadena en mitad de la nada.
+
+**`$&` dentro del código minificado.** Al meter el JavaScript con
+`String.replace` y una cadena, `$&` significa «lo que acabas de encontrar»: la
+etiqueta `<script>` entera apareció incrustada en mitad de un cálculo de
+three.js. Se sustituye con una función, que no interpreta nada.
+
+**Un `const` repetido.** `network_manager.js` importa `redact` y además lo
+vuelve a ofrecer. Como módulo eso es correcto; metido todo en una función, es
+declararlo dos veces.
+
+Comprobado abriéndolo como archivo local: arranca, reparte, cambia de escenario
+y juega una carta, con cero errores y cero peticiones de red. Lo que no funciona
+igual son las invitaciones, porque el enlace saldría como `file://`, y el
+servidor de salas, cuya dirección hay que escribir entera. Va dicho en una nota
+dentro del propio archivo.
