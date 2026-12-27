@@ -5,6 +5,9 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "dev": "node server/server.mjs --port=3000",
+    "start": "node server/server.mjs",
+    "build": "node tools/build_sw.mjs && node tools/build_dist.mjs",
     "servidor": "node server/server.mjs --port=9080",
     "pruebas": "node tests/run_tests.mjs && node tests/run_net_tests.mjs && node tests/run_server_tests.mjs",
     "sw": "node tools/build_sw.mjs",

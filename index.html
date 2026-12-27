@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1ea7f2">
 <title>Cartas Locas 3D</title>
-<meta name="claude:search" content="Juego de cartas 3D en el navegador, en español, inspirado en UNO clásico y UNO Show 'Em No Mercy. Se juega sobre un planeta curvo o una mesa interior, con 16 escenarios 3D intercambiables en vivo (isla, desierto, bosque, glaciar, volcán, galaxia, océano, dulce, ruinas, sala, café, nave, lounge, taberna, zen, arcade), cada uno con su cielo, sus luces y sus partículas. Las cartas son objetos 3D de verdad: la mano propia es un abanico que se levanta al señalarlo y vuela en arco hasta el descarte. Hasta 4 jugadores, contra bots o en sala online. También llamado juego de UNO 3D o Cartas Locas.">
+<meta name="claude:search" content="Juego de cartas 3D en el navegador, en español, inspirado en UNO clásico y UNO Show 'Em No Mercy. Se juega sobre un planeta curvo o una mesa interior, con 20 escenarios 3D intercambiables en vivo (isla, desierto, bosque, glaciar, volcán, galaxia, océano, dulce, ruinas, piso de sala, cafetería, sala, café, biblioteca, terraza, nave, lounge, taberna, zen, arcade), cada uno con su cielo, sus luces y sus partículas. Las cartas son objetos 3D de verdad: la mano propia es un abanico que se levanta al señalarlo y vuela en arco hasta el descarte. Hasta 4 jugadores, contra bots o en sala online. También llamado juego de UNO 3D o Cartas Locas.">
 <link rel="icon" href="assets/cards/classic/card_back.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/icons/favicon-64.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -59,6 +59,11 @@
 
   <button id="btn-pass" type="button" class="pass-btn interactive hidden">Pasar turno ⏭</button>
 
+  <div id="afk-bar" class="afk-bar interactive hidden">
+    <span class="afk-msg">La IA está jugando por ti</span>
+    <button id="btn-resume-play" type="button" class="afk-btn">Jugar</button>
+  </div>
+
   <div class="hud-bottom-right interactive">
     <button id="btn-sound-game" type="button" class="mute-btn" title="Sonido"><span id="sound-icon">🔊</span></button>
     <button id="btn-uno" type="button" class="call-uno-btn" title="¡Gritar UNO!">
@@ -90,12 +95,15 @@
 
 <!-- ======================= dialogo de desafio ======================= -->
 <div id="dialog" class="modal-backdrop">
-  <div class="modal">
-    <h2>Comodín +4</h2>
-    <p class="hint" id="dialog-text">Puedes desafiar: si el lanzador tenía una carta del color anterior, él roba 4. Si te equivocas, robas 6.</p>
-    <div class="row-actions" style="justify-content:center">
+  <div class="modal challenge-modal">
+    <h2 id="dialog-title">Comodín +4</h2>
+    <div id="dialog-badge" class="challenge-badge hidden"></div>
+    <p class="hint challenge-q" id="dialog-text">¿Crees que el lanzador tiene esa carta?</p>
+    <p class="hint challenge-stakes" id="dialog-stakes">Si aciertas, el lanzador roba 4. Si fallas, robas 6.</p>
+    <div class="row-actions dialog-actions">
       <button class="btn danger" id="btn-challenge">Desafiar</button>
-      <button class="btn" id="btn-accept">Aceptar</button>
+      <button class="btn primary hidden" id="btn-stack">Jugar +4</button>
+      <button class="btn" id="btn-accept">Aceptar (+4)</button>
     </div>
   </div>
 </div>
@@ -121,6 +129,18 @@
       <div class="set-slider-row"><span>Intensidad</span><span id="set-parallax-val">100%</span></div>
       <input id="set-parallax-range" type="range" min="0" max="150" step="5" value="100">
     </div>
+    <div class="set-block sky-block">
+      <div class="set-label-row">
+        <span>Orientación (móvil)</span>
+        <span id="set-orient-state">Auto</span>
+      </div>
+      <div class="orient-seg" id="set-orient">
+        <button type="button" data-orient="auto" class="on">Auto</button>
+        <button type="button" data-orient="portrait">Vertical</button>
+        <button type="button" data-orient="landscape">Horizontal</button>
+      </div>
+      <div class="set-note" id="set-orient-note"></div>
+    </div>
     <div class="row-actions" style="justify-content:center">
       <button class="btn small" id="btn-menu">Volver al menú</button>
     </div>
@@ -138,9 +158,9 @@
       <button id="worlds-close" type="button" class="x-btn">✕</button>
     </div>
     <div class="cat-tabs" id="world-tabs">
-      <button type="button" class="cat-tab on" data-filter="all">Todos (16)</button>
+      <button type="button" class="cat-tab on" data-filter="all">Todos (20)</button>
       <button type="button" class="cat-tab" data-filter="planet">Planetas (9)</button>
-      <button type="button" class="cat-tab" data-filter="interior">Mesas y Naves (7)</button>
+      <button type="button" class="cat-tab" data-filter="interior">Mesas y Naves (11)</button>
     </div>
     <div class="worlds-grid" id="worlds-grid"></div>
   </div>
@@ -162,7 +182,7 @@
     <button class="btn small" id="btn-sound">Sonido: activado</button>
     <button class="btn small hidden" id="btn-install">Instalar en este dispositivo</button>
   </div>
-  <div class="foot">16 escenarios 3D &middot; Cartas con volumen &middot; Interfaz en español</div>
+  <div class="foot">20 escenarios 3D &middot; Cartas con volumen &middot; Interfaz en español</div>
 </div>
 
 <!-- ======================= numero de bots ======================= -->
@@ -252,6 +272,7 @@
     <p class="hint" id="result-sub"></p>
     <div id="result-scores"></div>
     <div class="row-actions" style="justify-content:center">
+      <button class="btn primary" id="btn-to-lobby" style="display:none">Volver a la sala</button>
       <button class="btn primary" id="btn-again">Revancha</button>
       <button class="btn" id="btn-next" style="display:none">Siguiente ronda</button>
       <button class="btn" id="btn-tomenu">Menú</button>
