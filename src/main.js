@@ -617,7 +617,11 @@ class Game {
       cv.setPointerCapture?.(e.pointerId);
     });
 
-    cv.addEventListener('pointermove', (e) => {
+    // El resto del gesto se escucha en la ventana, no en el lienzo. En un
+    // movil el dedo se sale del lienzo o el navegador se lleva el evento, y
+    // entonces el `pointerup` nunca llegaba: la carta se quedaba flotando en
+    // el aire para siempre. En la ventana siempre llega.
+    window.addEventListener('pointermove', (e) => {
       if (!modo) return;
       if (desde && Math.hypot(e.clientX - desde.x, e.clientY - desde.y) > 6) movido = true;
       mover(e, modo === 'camara');
@@ -632,7 +636,7 @@ class Game {
       const era = modo;
       modo = null;
       cv.style.cursor = '';
-      cv.releasePointerCapture?.(e.pointerId);
+      if (e.pointerId !== undefined) { try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* ya suelto */ } }
       if (era === 'carta') {
         this.hud.set_drop_hint(false);
         const r = this.world.release();
@@ -652,8 +656,13 @@ class Game {
       if (st.phase !== Phase.PLAYING || st.current !== this.me) return;
       if (this.world.deck_hit()) this.order('draw', {}, () => this.session.draw(this.me));
     };
-    cv.addEventListener('pointerup', (e) => soltar(e, false));
-    cv.addEventListener('pointercancel', (e) => soltar(e, true));
+    window.addEventListener('pointerup', (e) => soltar(e, false));
+    window.addEventListener('pointercancel', (e) => soltar(e, true));
+    // Ultima red: si la pestana se va o la ventana pierde el foco con una
+    // carta en el aire, vuelve a la mano en vez de quedarse colgada.
+    const abandonar = () => { if (modo) soltar({ pointerId: undefined }, true); };
+    window.addEventListener('blur', abandonar);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) abandonar(); });
   }
 
   // ------------------------------------------------------------- paneles
@@ -1090,6 +1099,9 @@ function wait(sec) { return new Promise((r) => setTimeout(r, sec * 1000)); }
 
 try {
   window.game = new Game();
+  // Marca para el guardian de index.html: a partir de aqui un fallo ya no es
+  // un arranque con la cache envenenada, asi que no hay que recargar nada.
+  window.__arrancado = true;
 } catch (err) {
   // Sin WebGL no hay mesa 3D. El aviso lo pinta el guardian que index.html
   // instala antes de este modulo, para que el mensaje sea siempre el mismo.

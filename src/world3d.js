@@ -40,6 +40,24 @@ const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.25);
 // mucho mas cerca de la camara que la mesa.
 const MAX_ALTO_CARTA = 0.27;
 const MAX_ANCHO_MANO = 0.92;
+// El abanico: cuanto gira una carta respecto a su vecina, cuanto puede girar
+// la mano entera de punta a punta, y a que distancia esta el eje de giro.
+const FAN_PASO = 0.115;
+const FAN_MAX = 0.92;
+const FAN_RADIO = 7.4;
+
+/** Orden de la mano en pantalla: por color y, dentro del color, por figura. */
+const ORDEN_COLOR = { 0: 0, 3: 1, 2: 2, 1: 3, 4: 4 };
+function ordenar_mano(cards) {
+  return cards.slice().sort((a, b) => {
+    const ca = ORDEN_COLOR[a.color] ?? 9;
+    const cb = ORDEN_COLOR[b.color] ?? 9;
+    if (ca !== cb) return ca - cb;
+    if (a.type !== b.type) return a.type - b.type;
+    if (a.value !== b.value) return a.value - b.value;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
 const MAX_OPP_CARDS = 6;
 
 // Los asientos de la referencia: yo abajo, y hasta tres rivales repartidos.
@@ -612,19 +630,30 @@ export class World3D {
     }
     this.hand_meshes = [];
     this.hovered = null;
+    // La mano se ordena solo para verla. El motor guarda las cartas en el
+    // orden en que llegaron, y ese orden importa para el reparto y para la
+    // sala; aqui se ordena una copia, de modo que robar una carta no
+    // desbaraja el abanico: entra en su sitio, junto a las de su color.
+    cards = ordenar_mano(cards);
     this.hand_cards = cards.slice();
     const n = cards.length;
     const half = (n - 1) / 2;
     const spacing = Math.min(1.06, Math.max(0.52, 5.6 / Math.max(1, n)));
     this.hand_spacing = spacing;
+    // Abanico de verdad: las cartas giran alrededor de un punto por debajo de
+    // la mano, como al sujetarlas con una sola mano. El angulo total se reparte
+    // entre todas y se limita, para que con quince cartas no den la vuelta.
+    const paso = Math.min(FAN_PASO, FAN_MAX / Math.max(1, n - 1));
+    const radio = FAN_RADIO;
 
     cards.forEach((card, i) => {
       const m = this._card(card);
       const norm = n === 1 ? 0 : (i - half) / half;
-      const bx = (i - half) * spacing;
-      const by = -Math.pow(norm, 2) * 0.24;
+      const ang = (i - half) * paso;
+      const bx = Math.sin(ang) * radio;
+      const by = Math.cos(ang) * radio - radio - Math.pow(norm, 2) * 0.1;
       const bz = i * 0.14;
-      const brz = -norm * 0.12;
+      const brz = -ang;
       m.position.set(bx, by, bz);
       m.rotation.set(0, 0, brz);
       this._order(m, 200 + i * 3);
@@ -1134,11 +1163,11 @@ export class World3D {
     if (this.shake_timer > 0) this.shake_timer = Math.max(0, this.shake_timer - dt);
 
     const s = this.parallax_on ? this.parallax_strength : 0;
-    const tx = this.base_pos.x + this.parallax.x * 1.35 * s;
-    const ty = this.base_pos.y - this.parallax.y * 0.65 * s + Math.sin(now * 0.0008) * 0.08;
-    const tz = this.base_pos.z - Math.abs(this.parallax.x) * 0.25 * s;
-    const lx = this.base_look.x + this.parallax.x * 0.45 * s;
-    const ly = this.base_look.y - this.parallax.y * 0.22 * s;
+    const tx = this.base_pos.x + this.parallax.x * 2.15 * s;
+    const ty = this.base_pos.y - this.parallax.y * 1.0 * s + Math.sin(now * 0.0008) * 0.08;
+    const tz = this.base_pos.z - Math.abs(this.parallax.x) * 0.42 * s;
+    const lx = this.base_look.x + this.parallax.x * 0.72 * s;
+    const ly = this.base_look.y - this.parallax.y * 0.34 * s;
 
     const before = this.cam_pos.x + this.cam_pos.y + this.cam_pos.z + this.cam_look.x + this.cam_look.y;
     this.cam_pos.x += (tx - this.cam_pos.x) * 0.06;

@@ -278,9 +278,44 @@
 (function () {
   var mostrado = false;
   function texto(el, v) { document.getElementById(el).textContent = v; }
+  /**
+   * Un fallo al arrancar suele ser una caché envenenada: la página es nueva y
+   * sus módulos salieron de una versión anterior. En vez de dejar al jugador
+   * con una pantalla de error que no sabe arreglar, se tira la caché y se
+   * recarga. Una sola vez por pestaña, marcada en sessionStorage, porque si el
+   * fallo no era ese el bucle sería peor que el error.
+   */
+  function intentar_reparar() {
+    try {
+      if (sessionStorage.getItem('cl-reparado')) return false;
+      if (!('caches' in window) && !navigator.serviceWorker) return false;
+      sessionStorage.setItem('cl-reparado', '1');
+    } catch (err) { return false; }
+    Promise.resolve()
+      .then(function () { return caches.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) { return caches.delete(k); })); }); })
+      .catch(function () {})
+      .then(function () {
+        if (!navigator.serviceWorker) return null;
+        return navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        });
+      })
+      .catch(function () {})
+      .then(function () { location.reload(); });
+    return true;
+  }
+
   function mostrar(titulo, mensaje, detalle) {
     if (mostrado) return;              // el primer fallo es el que importa
     mostrado = true;
+    if (!window.__arrancado && intentar_reparar()) {
+      texto('crash-title', 'Actualizando el juego');
+      texto('crash-msg', 'Había una versión anterior guardada. Un momento…');
+      texto('crash-detail', '');
+      document.getElementById('crash').classList.remove('hidden');
+      return;
+    }
     texto('crash-title', titulo);
     texto('crash-msg', mensaje);
     texto('crash-detail', detalle || '');

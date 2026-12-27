@@ -62,7 +62,28 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Lo demas: cache primero. Son cartas y codigo, no cambian dentro de una version.
+  // El codigo de la aplicacion va por red primero. Es la unica forma de que no
+  // se mezclen versiones: la navegacion ya traia el index.html nuevo, pero si
+  // sus modulos salian de una cache vieja, el HTML nuevo acababa ejecutando el
+  // codigo anterior y reventaba buscando elementos que ya no existen. Pesa poco
+  // y la cache sigue detras para cuando no haya red.
+  const codigo = /\\.(?:js|css)$/.test(url.pathname) && !url.pathname.includes('/vendor/');
+  if (codigo) {
+    e.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        if (res.ok && res.type === 'basic') (await caches.open(CACHE)).put(req, res.clone());
+        return res;
+      } catch (err) {
+        return (await caches.match(req, { ignoreSearch: true }))
+          || new Response('', { status: 504, statusText: 'sin conexion' });
+      }
+    })());
+    return;
+  }
+
+  // Lo demas: cache primero. Son cartas, iconos y three.js, que no cambian
+  // dentro de una version y pesan lo que pesan.
   e.respondWith((async () => {
     const hit = await caches.match(req, { ignoreSearch: true });
     if (hit) return hit;

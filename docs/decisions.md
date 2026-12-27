@@ -538,3 +538,50 @@ de reposo) y las tres dan practicamente la misma imagen, porque la separacion
 de los rivales se recalcula sola y compensa. Al ser indiferente, se elige la mas
 cercana de las tres que sigue cabiendo: 1.7, con la que la carta del descarte
 se ve un 16 % mas grande y por tanto se lee mejor, que es lo unico que cambia.
+
+## D-22 · La caché servía la versión anterior, y el abanico no era un abanico
+
+Cinco arreglos de una tanda de pruebas en aparatos de verdad.
+
+**El error que veían los invitados.** Quien entraba por el enlace se encontraba
+`Cannot read properties of null (reading 'width')` en `table3d.js`, un archivo
+que este proyecto borró hace tres commits. El servidor no tenía la culpa: ya
+servía lo nuevo. La culpa era del service worker. La navegación iba por red, así
+que el `index.html` llegaba nuevo; pero sus módulos salían de la caché, que
+seguía teniendo el `main.js` anterior. HTML nuevo ejecutando código viejo, y ese
+código buscaba un `<canvas id="canvas">` que ya no existe.
+
+Lo que lo arregla es una regla: **el código de la aplicación va por red
+primero**, la caché solo detrás por si no hay red. Es la única forma de que no
+se mezclen dos versiones. Cuesta una ida y vuelta por archivo, que para 160 KB
+de módulos es nada; las cartas, los iconos y three.js siguen yendo por caché
+primero, que es donde está el peso de verdad.
+
+Eso cura a quien entre a partir de ahora, pero no a quien ya tiene el service
+worker anterior mandando: su siguiente carga todavía la sirve el viejo. Así que
+el guardián de errores de `index.html` ahora **se repara solo**: si algo falla
+*antes* de que la partida llegue a arrancar, borra las cachés, da de baja el
+service worker y recarga. Una sola vez por pestaña, marcada en `sessionStorage`,
+porque si el fallo no era ese, un bucle de recargas sería peor que el error. La
+marca `window.__arrancado` distingue un fallo de arranque de uno posterior: un
+error en mitad de una partida no borra nada, enseña el aviso de siempre.
+
+**La carta que se quedaba flotando.** En el móvil, arrastrar una carta y
+soltarla sin jugarla la dejaba en el aire. Los eventos del gesto se escuchaban
+en el lienzo, y en un móvil el dedo se sale del lienzo o el navegador se lleva
+el evento: el `pointerup` no llegaba nunca y el arrastre no terminaba. Ahora el
+movimiento y el soltar se escuchan en la ventana, que siempre los recibe, y hay
+dos redes más por debajo: `pointercancel`, y perder el foco o esconder la
+pestaña. Comprobado soltando a medias, soltando sobre el borde de la pantalla y
+cancelando el gesto: en los tres casos la carta vuelve a su hueco.
+
+**El abanico.** Las cartas estaban casi en línea recta, con un giro de 0,12
+radianes de punta a punta. Ahora giran de verdad alrededor de un eje a 7,4 por
+debajo de la mano, como al sujetarlas con una sola mano. El paso entre cartas
+se reparte y se limita, para que con quince cartas el abanico no se cierre sobre
+sí mismo.
+
+**Y el orden.** Robar una carta la metía donde cayera. Ahora la mano se ordena
+por color y, dentro del color, por figura. Se ordena **una copia, solo para
+verla**: el motor guarda las cartas en el orden en que llegaron y ese orden
+importa para el reparto y para la sala, así que no se toca.
